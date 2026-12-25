@@ -1,5 +1,6 @@
 tests/
 docs/
 .claude/
+.github/
 TODO.md
 README.md

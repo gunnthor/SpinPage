@@ -12,6 +12,7 @@
 
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="SpinPage">
@@ -48,10 +49,9 @@
     ]}
     </script>
 
-    <!-- Vercel Web Analytics -->
-    <script>
-      window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-    </script>
+    <!-- Vercel Web Analytics. The bootstrap is one line, so its hash in the
+         Content-Security-Policy (vercel.json) can't depend on line endings. -->
+    <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
     <script defer src="/_vercel/insights/script.js"></script>
     <link rel="preload" href="fonts/oswald-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/cinzel-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
@@ -77,6 +77,7 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3.5"/><path d="m7.5 8 4.5-4.5L16.5 8"/><path d="M8 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2"/></symbol>
 </svg>
 
 <canvas id="fireCanvas" aria-hidden="true"></canvas>
@@ -98,16 +99,18 @@
     <!-- ── Scoreboard: the numbers that must never leave the screen ── -->
     <section class="scoreboard" id="scoreboard" aria-label="Draft status">
         <div class="stat stat-next">
-            <span class="stat-label"><span class="lbl-long">Next pick</span><span class="lbl-short" aria-hidden="true">Next</span></span>
+            <span class="stat-label"><span class="lbl-long">Next pick</span><span class="lbl-short">Next</span></span>
             <span class="stat-value"><b id="statNext">—</b><small id="statNextSub"></small></span>
         </div>
+        <!-- These two are buttons: their names are what they show (so a voice
+             command can use the words on screen), then what they open. -->
         <button type="button" class="stat stat-left" id="statLeft" aria-controls="playersPanel">
-            <span class="stat-label"><span class="lbl-long">On the wheel</span><span class="lbl-short" aria-hidden="true">Left</span></span>
-            <span class="stat-value"><b id="statLeftNum">0</b><small id="statLeftSub"></small></span>
+            <span class="stat-label"><span class="lbl-long">On the wheel</span><span class="lbl-short">Left</span></span>
+            <span class="stat-value"><b id="statLeftNum">0</b><small id="statLeftSub"></small></span><span class="sr-only">, show players</span>
         </button>
         <button type="button" class="stat stat-latest" id="statLatest" aria-controls="boardPanel">
             <span class="stat-label">Latest</span>
-            <span class="stat-value"><i class="dot" id="statLatestDot"></i><b id="statLatestName">—</b><small id="statLatestSub"></small></span>
+            <span class="stat-value"><i class="dot" id="statLatestDot"></i><b id="statLatestName">—</b><small id="statLatestSub"></small></span><span class="sr-only">, show the draft board</span>
         </button>
         <div class="stat stat-spins">
             <span class="stat-label">Spins</span>
@@ -150,7 +153,9 @@
         </ol>
         <ul class="name-list" id="nameList" aria-label="Names on the wheel"></ul>
         <div class="panel-foot">
-            <span class="foot-note" id="playersFoot"></span>
+            <button type="button" class="text-btn" id="shareBtn" aria-haspopup="dialog" aria-controls="shareDialog" title="A link that opens these names on a fresh wheel">
+                <svg class="i" aria-hidden="true"><use href="#i-share"/></svg><span>Share list</span>
+            </button>
             <button type="button" class="text-btn danger" id="resetBtn" title="Clear every name and pick">
                 <svg class="i" aria-hidden="true"><use href="#i-trash"/></svg><span>Reset table</span>
             </button>
@@ -372,7 +377,7 @@
     </main>
 
     <!-- ── Phone dock: quick add while setting up, the latest picks after ── -->
-    <div class="dock" id="dock">
+    <section class="dock" id="dock" aria-label="Quick add and latest picks">
         <form class="quick-add" id="quickAdd" autocomplete="off">
             <label class="sr-only" for="quickInput">Add a player</label>
             <input type="text" id="quickInput" placeholder="Add a name — or paste a list" autocomplete="off" enterkeyhint="done" spellcheck="false">
@@ -380,9 +385,9 @@
         </form>
         <button type="button" class="dock-picks" id="dockPicks" aria-controls="boardPanel">
             <span class="dock-label">Board</span>
-            <span class="dock-strip" id="dockStrip"></span>
+            <span class="dock-strip" id="dockStrip"></span><span class="sr-only">, open the draft board</span>
         </button>
-    </div>
+    </section>
 
     <!-- ── Draft board ── -->
     <aside class="panel board" id="boardPanel" aria-labelledby="boardTitle">
@@ -400,7 +405,7 @@
             </div>
             <span class="slots-note" id="draftSubtitle">First pick wins.</span>
         </div>
-        <ol class="board-list" id="draftGrid" aria-label="Draft order"></ol>
+        <ol class="board-list" id="draftGrid" aria-label="Draft order" tabindex="0"></ol>
         <p class="board-log" id="boardLog"></p>
         <div class="board-actions">
             <button type="button" class="text-btn" id="copyBtn"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button>
@@ -565,7 +570,7 @@
                 <datalist id="riggedNames"></datalist>
             </div>
         </section>
-        <p class="dialog-foot">SpinPage v3 · everything is saved in this browser only.</p>
+        <p class="dialog-foot">SpinPage 2.1 · everything is saved in this browser only.</p>
     </div>
 </dialog>
 
@@ -579,7 +584,7 @@
         </div>
         <button type="button" class="dialog-close" data-close-dialog aria-label="Close about" autofocus><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
-    <div class="dialog-body">
+    <div class="dialog-body" tabindex="0" role="region" aria-label="About SpinPage">
         <p class="about-lede">
             A dramatic spinning wheel and random name picker for draft orders, giveaways, party games,
             and any moment that deserves a little spectacle — with confetti, fanfare, plot twists,
@@ -595,6 +600,7 @@
         <ul class="about-list">
             <li><kbd>Space</kbd> spins the wheel when you're not typing.</li>
             <li><kbd>Enter</kbd> in the name box adds a name; paste a list to add many at once.</li>
+            <li>In the list of names, the arrow keys move, <kbd>F2</kbd> renames a name and <kbd>Delete</kbd> removes it.</li>
             <li><kbd>Esc</kbd> closes any panel or dialog, and skips No One Is Safe or a Panic game to the result.</li>
         </ul>
         <h3 class="about-h">Is it fair?</h3>
@@ -668,7 +674,10 @@
                 <p>That is the default. Each winner leaves the wheel and takes the next pick, and COPY puts the finished order on your clipboard.</p>
 
                 <h3>Do I need to install anything?</h3>
-                <p>No. SpinPage is a single web page — it runs in the browser, offline once loaded, with no sign-up and no download.</p>
+                <p>No. SpinPage is a single web page with no sign-up and no download. After your first visit it opens without a connection too, and you can add it to your home screen like an app.</p>
+
+                <h3>Can I share my list of names?</h3>
+                <p>Yes. Share list, under the names, makes a link that opens the same names on a fresh wheel. The names travel inside the link itself — nothing is uploaded or stored anywhere.</p>
 
                 <h3>Can I undo a spin?</h3>
                 <p>Yes. UNDO reverses the last thing that happened — a pick, a stolen seat or a whole PANIC game. RESTORE ALL puts every pick back on the wheel, and DELETE PICKS takes the drafted players off the table; both can be taken back from the message that pops up.</p>
@@ -685,10 +694,44 @@
     <div class="splash-card">
         <div class="eyebrow">Draft complete</div>
         <h2 class="dialog-title display" id="splashTitle">The results</h2>
-        <ol class="splash-list" id="splashList"></ol>
+        <ol class="splash-list" id="splashList" tabindex="0" aria-label="Draft order"></ol>
         <div class="splash-actions">
-            <button type="button" class="text-btn" id="splashCopy"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy results</span></button>
+            <button type="button" class="text-btn" id="splashCopy"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span></button>
+            <button type="button" class="text-btn" id="splashShare" hidden><svg class="i" aria-hidden="true"><use href="#i-share"/></svg><span>Share</span></button>
             <button type="button" class="primary-btn" id="splashClose">Done</button>
+        </div>
+    </div>
+</dialog>
+
+<!-- ── Share a wheel: the names ride in the link ── -->
+<dialog class="dialog share" id="shareDialog" aria-labelledby="shareTitle" aria-describedby="shareDesc">
+    <div class="dialog-head">
+        <h2 class="dialog-title" id="shareTitle">Share this list</h2>
+        <button type="button" class="dialog-close" data-close-dialog aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="dialog-body">
+        <p class="share-desc" id="shareDesc">Anyone who opens this link gets the same <b id="shareCount">names</b> on a fresh wheel. The names travel inside the link itself — nothing is uploaded or stored.</p>
+        <label class="sr-only" for="shareLink">Link to this list</label>
+        <input class="text-input share-link" id="shareLink" type="text" readonly spellcheck="false">
+        <div class="share-actions">
+            <button type="button" class="primary-btn" id="shareCopy"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy link</span></button>
+            <button type="button" class="text-btn" id="shareNative" hidden><svg class="i" aria-hidden="true"><use href="#i-share"/></svg><span>Share…</span></button>
+        </div>
+    </div>
+</dialog>
+
+<!-- ── Opening a shared list over a table in progress asks first ── -->
+<dialog class="dialog incoming" id="incomingDialog" aria-labelledby="incomingTitle" aria-describedby="incomingDesc">
+    <div class="dialog-head">
+        <h2 class="dialog-title" id="incomingTitle">Open the shared list?</h2>
+        <button type="button" class="dialog-close" data-close-dialog aria-label="Keep my table"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="dialog-body">
+        <p class="share-desc" id="incomingDesc"></p>
+        <ul class="incoming-names" id="incomingNames" aria-label="Names in the link" tabindex="0"></ul>
+        <div class="share-actions">
+            <button type="button" class="primary-btn" id="incomingOpen">Open it</button>
+            <button type="button" class="text-btn" id="incomingKeep">Keep my table</button>
         </div>
     </div>
 </dialog>
@@ -719,5 +762,6 @@
 <script src="js/events.js"></script>
 <script src="js/slots.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/share.js"></script>
 </body>
 </html>

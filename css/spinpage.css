@@ -301,6 +301,9 @@ button.stat:hover { background: var(--raised); }
     100% { background: var(--surface); }
 }
 .stat.hot { animation: statHot 1.4s var(--ease-out); }
+/* The small grey type brightens with the flash, so it keeps 4.5:1 on the gold */
+@keyframes statHotInk { 0% { color: var(--ink-2); } 100% { color: var(--ink-3); } }
+.stat.hot .stat-label, .stat.hot .stat-value small { animation: statHotInk 1.4s var(--ease-out); }
 .score-track {
     position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
     background: rgba(255,255,255,0.04); pointer-events: none;
@@ -381,6 +384,7 @@ button.stat:hover { background: var(--raised); }
        rim = (1 - 2wi) x 95%, bulbs centred in the band between rim and edge. */
     --wi: 5.36%; --rim: 84.8%; --groove: 7.5%; --bulb-r: 46.2cqw; --bulb-d: 3.3cqw;
     position: relative;
+    width: min(88vw, 58vh);               /* browsers without container units */
     width: min(100cqw, 100cqh); aspect-ratio: 1;
 }
 .wheel-stage::before {                         /* the spotlight pool under the wheel */
@@ -936,7 +940,7 @@ button.setup-step:hover { border-color: rgba(226,185,74,0.4); }
     padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 2px;
     scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
 }
-.name-list:focus-visible { outline-offset: -2px; }
+.name-list:focus-visible, .board-list:focus-visible, .splash-list:focus-visible, .dialog-body:focus-visible { outline-offset: -2px; }
 .name-item {
     display: flex; align-items: center; gap: 10px; min-height: 40px;
     padding: 0 4px 0 10px; border-radius: var(--r-sm);
@@ -946,7 +950,20 @@ button.setup-step:hover { border-color: rgba(226,185,74,0.4); }
 .name-item:hover, .name-item.focused { background: var(--raised); }
 .name-item.focused { box-shadow: inset 0 0 0 2px var(--gold-hi); }
 .name-pip { width: 10px; height: 10px; border-radius: 3px; flex: none; background: var(--c); }
-.name-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The name is a button: tap it to rename. It fills the row so it is easy to hit. */
+.name-text {
+    flex: 1; min-width: 0; align-self: stretch; padding: 0; text-align: left; cursor: text;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px;
+}
+.name-text:focus-visible { outline-offset: -2px; }
+.name-edit {
+    flex: 1; min-width: 0; height: 34px; margin: 3px 0; padding: 0 9px;
+    font-size: var(--fs-input); background: var(--bg); color: var(--ink);
+    border: 1px solid var(--gold); border-radius: 6px; box-shadow: 0 0 0 3px rgba(226,185,74,0.18);
+}
+.name-edit:focus { outline: none; }
+.name-edit[aria-invalid="true"] { border-color: var(--danger); box-shadow: 0 0 0 3px rgba(255,107,95,0.2); }
+.name-item.editing { background: var(--raised); }
 .remove-btn {
     flex: none; width: 36px; height: 36px; border-radius: var(--r-sm);
     display: inline-flex; align-items: center; justify-content: center;
@@ -958,7 +975,7 @@ button.setup-step:hover { border-color: rgba(226,185,74,0.4); }
 @keyframes rowIn { from { opacity: 0; transform: translateY(-4px); } }
 
 .panel-foot {
-    display: flex; align-items: center; gap: 8px; flex: none;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none;
     padding: 8px 10px 10px 14px; border-top: 1px solid var(--line);
 }
 .foot-note { flex: 1; min-width: 0; font-size: var(--fs-small); color: var(--ink-3); }
@@ -1264,6 +1281,22 @@ input[type=range]::-moz-range-thumb {
 .splash-name { font: 700 1.0625rem/1.2 var(--f-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .splash-tag { font: 700 0.6875rem/1 var(--f-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); }
 .splash-actions { display: flex; gap: 10px; justify-content: center; flex: none; }
+
+/* Share a list, and the question before a shared list replaces a table */
+.dialog.share, .dialog.incoming { width: min(500px, calc(100vw - 32px)); }
+.share-desc { color: var(--ink-2); font-size: var(--fs-body); margin: 10px 0 14px; }
+.share-desc b { color: var(--ink); }
+.share-link { font: 500 0.875rem/1 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; color: var(--ink-2); text-overflow: ellipsis; }
+.share-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.share-actions .primary-btn { display: inline-flex; align-items: center; gap: 8px; }
+.share-actions .primary-btn svg.i { width: 18px; height: 18px; }
+.share-actions .text-btn { min-height: 44px; padding: 0 18px; }
+.incoming-names { list-style: none; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; max-height: 30dvh; overflow-y: auto; border-radius: 8px; }
+.incoming-names li {
+    max-width: 100%; padding: 4px 10px; border-radius: 999px; background: var(--raised);
+    font-size: var(--fs-small); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.incoming-names li.more { background: transparent; color: var(--ink-3); padding-left: 4px; }
 .primary-btn {
     min-height: 44px; padding: 0 28px; border-radius: 999px;
     background: var(--brass); color: var(--on-brass); font-weight: 700; letter-spacing: 0.04em;
@@ -1671,7 +1704,10 @@ canvas#wheel.flip { animation: wheelFlip 0.52s cubic-bezier(.45, 0, .55, 1); }
         width: 100vw; max-width: 100vw; max-height: 92dvh; margin: auto 0 0;
         border-radius: 18px 18px 0 0; padding-bottom: var(--safe-b);
     }
-    .dialog.splash { width: 100vw; max-width: 100vw; }
+    /* Every sheet spans the phone, whatever width it has on a big screen.
+       :is() takes its weightiest selector (the :has() one, four classes), so
+       this out-ranks .dialog.share, .dialog.splash and the rest. */
+    :is(.dialog, .dialog.splash:has(.splash-list.cols)) { width: 100vw; max-width: 100vw; }
     .dialog[open] { animation: sheetIn 280ms var(--ease-out); }
     @keyframes sheetIn { from { transform: translateY(40px); opacity: 0; } }
 }

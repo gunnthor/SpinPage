@@ -275,7 +275,12 @@ test('PANIC can play the slots instead: the first to 7-7-7 keep their seats, the
   assert.equal(s.draftOrder.length, 4, 'six played, the first four to hit 7-7-7 are safe');
   const out = drafted.filter(n => !picks(s).includes(n));
   assert.equal(out.length, 2);
-  assert.deepEqual(names(s), ['A', 'B', 'C', ...out]);
+  // Back on the wheel in the order the game ranked them (most 7s held
+  // first), which isn't fixed here: the reels share Math.random with
+  // per-frame effects, so how many frames fall between pulls moves the
+  // draws. Who is out is what matters.
+  assert.deepEqual(names(s).slice(0, 3), ['A', 'B', 'C']);
+  assert.deepEqual(names(s).slice(3).sort(), out.slice().sort());
   assert.deepEqual(picks(s), drafted.filter(n => !out.includes(n)), 'the survivors keep their order');
   assert.equal(s.history.at(-1).t, 'panic');
   await done(p);

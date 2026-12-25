@@ -14,11 +14,33 @@ const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.woff2': 'font/woff2', '.json': 'application/json', '.txt': 'text/plain', '.xml': 'application/xml',
+  '.webmanifest': 'application/manifest+json',
 };
 
+// The live site's response headers (vercel.json), so every browser test runs
+// under the real Content-Security-Policy: a violation is a console error,
+// and a console error fails the test. Sources use a subset of Vercel's
+// syntax — a literal path, optionally ending in (.*) — that lint.test.js holds
+// the config to.
+function hostHeaders(root) {
+  let cfg = null;
+  try { cfg = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')); } catch (e) { return () => ({}); }
+  const rules = (cfg.headers || []).map(r => ({
+    re: new RegExp('^' + r.source.split('(.*)').map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$'),
+    headers: r.headers,
+  }));
+  return pathname => {
+    const out = {};
+    for (const r of rules) if (r.re.test(pathname)) r.headers.forEach(h => { out[h.key] = h.value; });
+    return out;
+  };
+}
+
 function serve(root = ROOT) {
+  const headersFor = hostHeaders(root);
   const server = http.createServer((req, res) => {
     let p = decodeURIComponent(req.url.split('?')[0]);
+    for (const [k, v] of Object.entries(headersFor(p))) res.setHeader(k, v);
     // Vercel injects its analytics script in production; locally it is a no-op.
     if (p.startsWith('/_vercel/')) { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(''); }
     if (p.endsWith('/')) p += 'index.html';
@@ -83,13 +105,17 @@ const VIEWPORTS = {
 // A fresh context per test. `clock: true` installs Playwright's fake timers
 // (Date, setTimeout, requestAnimationFrame, performance) so a ten-second spin
 // can be fast-forwarded with page.clock.runFor().
-async function open(browser, url, { viewport = 'd1366', state, clock = true, reducedMotion } = {}) {
+// The service worker (sw.js) is blocked unless a test asks for it: it is
+// network-first and changes nothing a test can see, but requests it passes
+// on are out of page.route()'s reach.
+async function open(browser, url, { viewport = 'd1366', state, clock = true, reducedMotion, serviceWorkers = 'block' } = {}) {
   const vp = typeof viewport === 'string' ? VIEWPORTS[viewport] : viewport;
   const context = await browser.newContext({
     viewport: { width: vp.width, height: vp.height },
     deviceScaleFactor: vp.mobile ? 2 : 1,
     isMobile: !!vp.mobile, hasTouch: !!vp.mobile,
     reducedMotion: reducedMotion || 'no-preference',
+    serviceWorkers,
   });
   const page = await context.newPage();
   page.errors = [];

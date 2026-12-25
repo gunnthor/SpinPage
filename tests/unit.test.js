@@ -8,7 +8,7 @@ const path = require('path');
 const vm = require('vm');
 
 function load() {
-  const ctx = vm.createContext({ console, Math: Object.create(Math), queueMicrotask, structuredClone });
+  const ctx = vm.createContext({ console, Math: Object.create(Math), queueMicrotask, structuredClone, URLSearchParams });
   for (const f of ['core.js', 'state.js']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
   }
@@ -371,4 +371,72 @@ test('chaos: the level and the memory survive a reload, and a bad save cannot po
   assert.deepEqual(run(`migrate({ chaosLog: { spins: -1, events: [] } }).chaosLog`), { spins: 0, drafted: false, events: [] });
   // Undo's snapshot carries it too, so putting a reset back puts the memory back.
   assert.deepEqual(run(`${FRESH} draftOrder = [seat('X')]; noteChaos('nois'); (snap => { newDraftLog(); restoreTable(snap); })(snapshotTable()); chaosLog.events.length`), 1);
+});
+
+// ── Rename: a player's new name reaches every record of them ──────────────
+test('rename keeps the colour and rewrites every history entry, so undo never brings the old name back', () => {
+  const run = load();
+  // Ben was picked, then lost his seat to Dmitri (No One Is Safe) and is
+  // back on the wheel, where he is renamed.
+  run(`names = ['Ada', 'Cleo', 'Ben']; draftOrder = [{ name: 'Dmitri', color: colorOf('Dmitri') }];
+       ['Ada','Cleo','Ben'].forEach(colorOf);
+       draftHistory = [{ t: 'pick', names: ['Ben'] }, { t: 'steal', victim: 'Ben', seat: 0, stealer: 'Dmitri' }];
+       lastPick = 'Dmitri';`);
+  const before = run(`colorOf('Ben')`);
+  assert.deepEqual(run(`renameName('Ben', '  Benjamin   Jr ')`), { ok: true, name: 'Benjamin Jr' });
+  assert.deepEqual(run(`names`), ['Ada', 'Cleo', 'Benjamin Jr']);
+  assert.equal(run(`colorOf('Benjamin Jr')`), before, 'same colour');
+  assert.deepEqual(run(`draftHistory`), [{ t: 'pick', names: ['Benjamin Jr'] }, { t: 'steal', victim: 'Benjamin Jr', seat: 0, stealer: 'Dmitri' }]);
+  run(`undoLast()`);                     // the steal: he gets his seat back, under his new name
+  assert.deepEqual(run(`draftOrder.map(p => p.name)`), ['Benjamin Jr']);
+  assert.deepEqual(run(`names`), ['Ada', 'Cleo', 'Dmitri']);
+  assert.equal(run(`lastPick`), 'Benjamin Jr');
+  run(`undoLast()`);                     // the pick: back on the wheel, once
+  assert.deepEqual(run(`names`), ['Ada', 'Cleo', 'Dmitri', 'Benjamin Jr']);
+  assert.deepEqual(run(`draftOrder`), []);
+
+  // PANIC sent Ben back to the wheel from seat 2; renamed, undo reseats him by his new name.
+  run(`names = ['Cleo', 'Ben']; draftOrder = [{ name: 'Ada', color: '#000000' }]; lastPick = 'Ada';
+       draftHistory = [{ t: 'panic', out: [{ name: 'Ben', seat: 1 }] }];`);
+  run(`renameName('Ben', 'Benny')`);
+  run(`undoLast()`);
+  assert.deepEqual(run(`draftOrder.map(p => p.name)`), ['Ada', 'Benny']);
+  assert.deepEqual(run(`names`), ['Cleo']);
+});
+
+test('rename refuses what adding would refuse, and allows a change of case', () => {
+  const run = load();
+  run(`names = ['Ada', 'Ben']; draftOrder = [{ name: 'Cleo', color: '#000000' }]; draftHistory = [];`);
+  assert.deepEqual(run(`renameName('Ada', 'ben')`), { ok: false, why: 'dupe', name: 'ben' });
+  assert.deepEqual(run(`renameName('Ada', 'CLEO')`), { ok: false, why: 'dupe', name: 'CLEO' }, 'drafted names count');
+  assert.deepEqual(run(`renameName('Ada', '   ')`), { ok: false, why: 'empty' });
+  assert.deepEqual(run(`renameName('Ada', 'Smith, Ann')`), { ok: false, why: 'split' });
+  assert.deepEqual(run(`renameName('Ada', 'Ada')`), { ok: false, why: 'same' });
+  assert.deepEqual(run(`renameName('Zed', 'Zara')`), { ok: false, why: 'gone' });
+  assert.deepEqual(run(`renameName('Ada', 'ADA')`), { ok: true, name: 'ADA' });
+  assert.equal(run(`renameName('Ben', 'x'.repeat(45)).name.length`), 30, 'clipped like a typed name');
+});
+
+// ── Share: a list as a link fragment ─────────────────────────────────────
+test('a shared list survives the trip through a link: spaces, accents, emoji, symbols, 30 characters', () => {
+  const run = load();
+  const list = ['Ada Lovelace', 'Þór Guðrúnarson', 'Łukasz', 'Zoë 🎉', 'A+B & C/D?', '100%', 'x'.repeat(30), "O'Neil #1"];
+  const frag = run(`shareFragment(${JSON.stringify(list)}, 3)`);
+  assert.doesNotMatch(frag, /[\s#]/, 'nothing that would end or break a URL fragment');
+  assert.deepEqual(run(`parseShareFragment('#' + ${JSON.stringify(frag)})`), { names: list, slots: 3 });
+  assert.deepEqual(run(`parseShareFragment(${JSON.stringify(frag)})`), { names: list, slots: 3 }, 'with or without the #');
+  assert.equal(run(`shareFragment(['A','B'], 1)`), 'names=A,B', 'one winner slot is the default and is left out');
+});
+
+test('a shared link is held to the rules a typed list is: trimmed, clipped, no duplicates, capped', () => {
+  const run = load();
+  assert.deepEqual(run(`parseShareFragment('#names=Ada,%20ada%20,Ben,,Ben,' + 'y'.repeat(40) + '&slots=0')`),
+                   { names: ['Ada', 'Ben', 'y'.repeat(30)], slots: 1 });
+  assert.equal(run(`parseShareFragment('#names=' + Array.from({ length: 700 }, (_, i) => 'P' + i).join(',')).names.length`), 500);
+  assert.equal(run(`parseShareFragment('#names=Ada&slots=250').slots`), 99);
+  for (const bad of ['', '#', '#faq', '#names=', '#names=%2C%2C', '#xnames=Ada', '#names=%E0%A4%A']) {
+    const got = run(`parseShareFragment(${JSON.stringify(bad)})`);
+    if (bad === '#names=%E0%A4%A') assert.ok(got === null || Array.isArray(got.names), 'a broken escape never throws');
+    else assert.equal(got, null, `${bad} is not a shared list`);
+  }
 });

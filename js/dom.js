@@ -21,7 +21,7 @@ const quickAdd      = $('quickAdd');
 const nameListEl    = $('nameList');
 const starterHint   = $('starterHint');
 const playerCount   = $('playerCount');
-const playersFoot   = $('playersFoot');
+const shareBtn      = $('shareBtn');
 const playersPanel  = $('playersPanel');
 const boardPanel    = $('boardPanel');
 

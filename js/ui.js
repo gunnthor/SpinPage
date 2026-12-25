@@ -74,8 +74,6 @@ function renderScore(st) {
     if (showCut) scoreCut.style.left = (st.slots / st.total * 100) + '%';
 
     if (freshPick || landed) hot(statLatest);
-    statLeft.setAttribute('aria-label', `${st.left} of ${st.total} names on the wheel. Show players.`);
-    statLatest.setAttribute('aria-label', latest ? `Latest pick: ${latest.name}, pick ${latest.pick}. Show the draft board.` : 'No picks yet. Show the draft board.');
 }
 function hot(el) { el.classList.remove('hot'); void el.offsetWidth; el.classList.add('hot'); }
 
@@ -210,13 +208,17 @@ function wheelSummary() {
         : `Wheel with ${names.length} names: ${names.join(', ')}${panic}.`;
 }
 
-/* ── Players ── */
-let hintError = '', hintTimer = null, rovingIdx = 0, listKey = '';
+/* ── Players ──
+   Each row is a name (a button: rename it) and × (remove it). The list is
+   one Tab stop: the arrows move between rows and across a row, F2 renames,
+   Delete removes. */
+let hintError = '', hintTimer = null, rovingIdx = 0, rovingCol = 0, listKey = '';
+const coarsePointer = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 
 function renderPlayers(st) {
     playerCount.textContent = draftOrder.length ? `${st.left} / ${st.total}` : String(st.left);
     playerCount.title = `${st.total} in the draft — ${st.left} on the wheel, ${st.picked} drafted`;
-    playersFoot.textContent = draftOrder.length ? `${st.picked} drafted · on the board` : '';
+    shareBtn.setAttribute('aria-disabled', String(st.total === 0));
     resetBtn.setAttribute('aria-disabled', String(isSpinning || isBusy || st.total === 0));
 
     if (!hintError) {
@@ -224,8 +226,8 @@ function renderPlayers(st) {
         starterHint.textContent =
             names.length === 0 ? (st.total ? 'The wheel is empty — add names or undo.' : 'Type a name and press Enter — or paste a whole list.') :
             names.length === 1 ? 'Add 1 more name to unlock the wheel.' :
-            draftOrder.length  ? `${st.left} on the wheel, ${st.picked} drafted.` :
-                                 `${st.left} ready to spin.`;
+            (draftOrder.length ? `${st.left} on the wheel, ${st.picked} drafted.` : `${st.left} ready to spin.`) +
+            (coarsePointer() ? ' Tap a name to rename it.' : ' Click a name to rename it.');
     }
     const canSpin = names.length >= 2;
     const steps = [canSpin ? 'done' : 'current', canSpin ? 'current' : '', canSpin ? 'current' : '', ''];
@@ -250,25 +252,85 @@ function renderPlayers(st) {
         names.forEach((name, i) => {
             const li = document.createElement('li'); li.className = 'name-item';
             const pip = document.createElement('i'); pip.className = 'name-pip'; pip.style.setProperty('--c', colorOf(name));
-            const txt = document.createElement('span'); txt.className = 'name-text'; txt.textContent = name;
+            const txt = document.createElement('button');
+            txt.type = 'button'; txt.className = 'name-text'; txt.dataset.index = i;
+            txt.textContent = name; txt.title = 'Rename';
+            txt.setAttribute('aria-label', `Rename ${name}`);
+            txt.setAttribute('aria-keyshortcuts', 'F2');
             const btn = document.createElement('button');
             btn.type = 'button'; btn.className = 'remove-btn'; btn.dataset.index = i;
             btn.setAttribute('aria-label', `Remove ${name}`); btn.title = 'Remove';
-            btn.tabIndex = i === rovingIdx ? 0 : -1;
+            btn.setAttribute('aria-keyshortcuts', 'Delete');
             btn.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-close"/></svg>';
             li.append(pip, txt, btn); nameListEl.appendChild(li);
         });
-        if (hadFocus) focusRemove(rovingIdx);
+        setRoving(rovingIdx, rovingCol, hadFocus);
         renderRiggedSuggestions();
     }
 }
 
-function focusRemove(i) {
-    const btns = nameListEl.querySelectorAll('.remove-btn');
-    if (!btns.length) { nameInput.focus(); return; }
-    rovingIdx = Math.max(0, Math.min(i, btns.length - 1));
-    btns.forEach((b, k) => { b.tabIndex = k === rovingIdx ? 0 : -1; });
-    btns[rovingIdx].focus();
+// The list's one Tab stop: row i, column 0 (the name) or 1 (remove).
+function setRoving(i, col, focus) {
+    const rows = [...nameListEl.querySelectorAll('.name-item')].map(li => [li.querySelector('.name-text'), li.querySelector('.remove-btn')]);
+    if (!rows.length) { if (focus) nameInput.focus(); return; }
+    rovingIdx = Math.max(0, Math.min(i, rows.length - 1));
+    rovingCol = col ? 1 : 0;
+    rows.forEach((r, k) => r.forEach((b, c) => { if (b) b.tabIndex = k === rovingIdx && c === rovingCol ? 0 : -1; }));
+    const target = rows[rovingIdx][rovingCol] || rows[rovingIdx][1];
+    if (focus && target) target.focus();
+}
+function focusRemove(i) { setRoving(i, 1, true); }
+
+/* Rename in place: the name becomes a text box. Enter or leaving the box
+   keeps the change, Esc drops it. A refused name (already in the draw, or
+   with a comma in it) keeps the box open on Enter so it can be fixed. */
+function startRename(i) {
+    if (isSpinning || isBusy) { showHint('Names can be changed when the wheel stops.', true); return; }
+    const row = nameListEl.querySelectorAll('.name-item')[i];
+    const btn = row && row.querySelector('.name-text');
+    if (!btn || !names[i]) return;
+    const old = names[i];
+    const input = document.createElement('input');
+    input.type = 'text'; input.className = 'name-edit'; input.value = old;
+    input.spellcheck = false; input.autocomplete = 'off';
+    input.setAttribute('enterkeyhint', 'done');
+    input.setAttribute('aria-label', `Rename ${old}`);
+    input.setAttribute('aria-describedby', 'starterHint');
+    btn.replaceWith(input);
+    row.classList.add('editing');
+    input.focus(); input.select();
+    let over = false;
+    const finish = (save, fromKey) => {
+        if (over) return;
+        let result = null;
+        // A spin starting takes the keyboard away (and so ends the edit)
+        // before it reads the wheel, so the change still lands; once the
+        // spin has its slices, it is too late.
+        if (save && !isBusy && !(isSpinning && spinSeg)) {
+            result = renameName(old, input.value);
+            if (!result.ok && (result.why === 'dupe' || result.why === 'split')) {
+                const msg = result.why === 'dupe' ? `“${result.name}” is already in the draw.`
+                                                  : 'One name at a time: a comma or a semicolon splits names.';
+                showHint(msg, true); alertNow(msg);
+                if (fromKey) { input.setAttribute('aria-invalid', 'true'); input.select(); return; }
+            }
+        }
+        over = true;
+        listKey = '';                        // the row goes back to a button
+        if (result && result.ok) {
+            hintError = '';
+            announce(`Renamed ${old} to ${result.name}.`);
+            commit();
+        } else commit({ save: false });
+        const at = names.indexOf(result && result.ok ? result.name : old);
+        if (fromKey) queueMicrotask(() => setRoving(at < 0 ? i : at, 0, true));
+    };
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); finish(true, true); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false, true); }
+    });
+    input.addEventListener('input', () => input.removeAttribute('aria-invalid'));
+    input.addEventListener('blur', () => finish(true, false));
 }
 
 // Suggest current players in the rigged input's dropdown (free text still allowed).
@@ -351,7 +413,7 @@ function renderBoard(st) {
             li.className = 'pick next' + (winner ? ' winner' : '') + pin + (landed ? ' latest' : '');
             nm.textContent = landed ? landed.name : isSpinning ? 'Spinning…' : 'On the clock';
             if (landed) pip.style.setProperty('--c', landed.color);
-            tag.textContent = winner ? 'Winner' : '';
+            tag.textContent = winner ? 'Winner' : landed ? 'Loser' : '';
             nextRow = li;
         } else {
             li.className = 'pick empty' + pin;
@@ -398,12 +460,15 @@ function syncSlotInputs(st) {
 /* ── Phone dock and tab bar ── */
 function renderDock(st) {
     dockStrip.textContent = '';
-    const recent = draftOrder.slice(-4);
-    const first = draftOrder.length - recent.length;
+    // The pick on the nameplate is already the latest, as on the scoreboard.
+    const seats = landed ? draftOrder.concat(landed) : draftOrder;
+    const latest = landed ? landed.name : st.latest ? st.latest.name : '';
+    const recent = seats.slice(-4);
+    const first = seats.length - recent.length;
     recent.forEach((p, k) => {
         const i = first + k;
         const chip = document.createElement('span');
-        chip.className = 'chip' + (i < st.slots ? ' winner' : '') + (st.latest && p.name === st.latest.name ? ' latest' : '');
+        chip.className = 'chip' + (i < st.slots ? ' winner' : '') + (p.name === latest ? ' latest' : '');
         const b = document.createElement('b'); b.textContent = i + 1;
         const dot = document.createElement('i'); dot.style.setProperty('--c', p.color);
         const nm = document.createElement('span'); nm.textContent = p.name;
@@ -416,7 +481,6 @@ function renderDock(st) {
         ghost.textContent = draftOrder.length ? `#${st.next} next` : 'No picks yet';
         dockStrip.appendChild(ghost);
     }
-    dockPicks.setAttribute('aria-label', `Draft board: ${st.picked} of ${st.total} picked` + (st.latest ? `, latest ${st.latest.name}` : '') + '. Open the board.');
     tabPlayersBadge.textContent = st.left || '';
     tabBoardBadge.textContent = st.picked || '';
 }
@@ -427,7 +491,7 @@ function renderWheelState(st) {
     if (names.length < 2) {
         $('wheelEmptyTitle').textContent = st.complete ? 'Draft complete' : names.length === 1 ? 'One more name' : (st.total ? 'Wheel empty' : "Who's playing?");
         $('wheelEmptySub').textContent =
-            st.complete ? 'Copy the board, or Restore all to go again' :
+            st.complete ? (sheetMode() ? 'Tap for the results' : 'Click for the results, or Restore all to go again') :
             st.total && names.length === 0 ? 'Add a name, or undo the last pick' :
             where === 'phone'     ? 'Type names below — or paste a list' :
             where === 'landscape' ? 'Type names on the right' :
@@ -551,14 +615,17 @@ function addNames(input) {
 
 function removeName(i) {
     if (isSpinning || isBusy || !names[i]) return;
+    // One tap (or Delete) removes, so it can be taken back, like every
+    // other action that takes something off the table.
+    const snap = snapshotTable();
     const gone = names.splice(i, 1)[0];
     ensureAudio();
     playRemovePop();
     if (names.length < 2 && autoSpin) setAutoSpin(false);
-    announce(`Removed ${gone}. ${names.length} on the wheel.`);
     rovingIdx = Math.min(i, Math.max(0, names.length - 1));
     commit();
-    queueMicrotask(() => { if (names.length) focusRemove(rovingIdx); else nameInput.focus(); });
+    showToast(`Removed ${gone}. ${names.length} on the wheel.`, () => restoreTable(snap));
+    queueMicrotask(() => { if (names.length) setRoving(rovingIdx, rovingCol, true); else nameInput.focus(); });
 }
 
 addForm.addEventListener('submit', e => { e.preventDefault(); addNames(nameInput); });
@@ -583,17 +650,25 @@ document.querySelectorAll('.add-btn').forEach(b => b.addEventListener('pointerdo
 }));
 
 nameListEl.addEventListener('click', e => {
-    const btn = e.target.closest('.remove-btn');
-    if (btn) removeName(+btn.dataset.index);
+    const rm = e.target.closest('.remove-btn');
+    if (rm) { removeName(+rm.dataset.index); return; }
+    const nm = e.target.closest('.name-text');
+    if (nm) startRename(+nm.dataset.index);
 });
-// The list is one Tab stop: arrows move between names, Delete removes one.
+// Wherever focus lands in the list, by click or by key, becomes its Tab stop.
+nameListEl.addEventListener('focusin', e => {
+    const b = e.target.closest('.name-text, .remove-btn');
+    if (b) setRoving(+b.dataset.index, b.classList.contains('remove-btn') ? 1 : 0, false);
+});
 nameListEl.addEventListener('keydown', e => {
-    const btn = e.target.closest('.remove-btn');
-    if (!btn) return;
-    const i = +btn.dataset.index;
-    const moves = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: names.length - 1 };
-    if (e.key in moves) { e.preventDefault(); focusRemove(moves[e.key]); }
+    const btn = e.target.closest('.name-text, .remove-btn');
+    if (!btn) return;                    // the rename box handles its own keys
+    const i = +btn.dataset.index, col = btn.classList.contains('remove-btn') ? 1 : 0;
+    const moves = { ArrowDown: [i + 1, col], ArrowUp: [i - 1, col], Home: [0, col], End: [names.length - 1, col],
+                    ArrowLeft: [i, 0], ArrowRight: [i, 1] };
+    if (e.key in moves) { e.preventDefault(); setRoving(moves[e.key][0], moves[e.key][1], true); }
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeName(i); }
+    else if (e.key === 'F2') { e.preventDefault(); startRename(i); }
 });
 
 /* ══════════════════════════════════════
@@ -686,31 +761,39 @@ destructive(resetBtn, () => {
     return `Table cleared: ${a + b} name${a + b === 1 ? '' : 's'}.`;
 });
 
-function copyDraft(btn) {
-    if (!draftOrder.length) return;
-    const text = formatDraftCopy();
-    const ok = () => {
-        const label = btn.querySelector('span');
-        const orig = label.textContent;
-        label.textContent = 'Copied'; btn.classList.add('done');
-        setTimeout(() => { label.textContent = orig; btn.classList.remove('done'); }, 2000);
-        announce(`Draft order copied: ${draftOrder.length} picks.`);
-    };
+// Text to the clipboard: the async API where it is allowed, else the old
+// way (plain http, a refused permission). Resolves true if it got there.
+function copyText(text) {
     const fallback = () => {
-        // No clipboard API (plain http, or permission refused): the old way.
         const ta = document.createElement('textarea');
         ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
-        document.body.appendChild(ta); ta.select();
+        // Inside an open modal dialog, or the rest of the page is inert.
+        (document.querySelector('dialog[open]') || document.body).appendChild(ta);
+        ta.select();
         let done = false;
         try { done = document.execCommand('copy'); } catch (e) {}
         ta.remove();
-        if (done) ok();
-        else { alertNow("Couldn't copy. Open the board and copy the names by hand."); showToast("Couldn't reach the clipboard.", null); }
+        return done;
     };
     try {
-        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, fallback);
-        else fallback();
-    } catch (e) { fallback(); }
+        if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(() => true, fallback);
+    } catch (e) { /* fall through */ }
+    return Promise.resolve(fallback());
+}
+// A copy button says it worked, for two seconds.
+function copied(btn) {
+    const label = btn.querySelector('span');
+    if (!label.dataset.label) label.dataset.label = label.textContent;
+    label.textContent = 'Copied'; btn.classList.add('done');
+    clearTimeout(btn.copiedTimer);
+    btn.copiedTimer = setTimeout(() => { label.textContent = label.dataset.label; btn.classList.remove('done'); }, 2000);
+}
+function copyDraft(btn) {
+    if (!draftOrder.length) return;
+    copyText(formatDraftCopy()).then(ok => {
+        if (ok) { copied(btn); announce(`Draft order copied: ${draftOrder.length} picks.`); }
+        else { alertNow("Couldn't copy. Open the board and copy the names by hand."); showToast("Couldn't reach the clipboard.", null); }
+    });
 }
 copyBtn.addEventListener('click', () => { if (copyBtn.getAttribute('aria-disabled') !== 'true') copyDraft(copyBtn); });
 
@@ -829,6 +912,10 @@ function closeDialog(dlg) {
 }
 document.querySelectorAll('dialog').forEach(dlg => {
     dlg.addEventListener('close', () => {
+        // The close event comes a task later. If the dialog was opened again
+        // in between (a second shared link, a quick double tap), it belongs
+        // to that opening now: leave its focus and return target alone.
+        if (dlg.open) return;
         const back = dialogReturn.get(dlg);
         dialogReturn.delete(dlg);
         const target = back && document.contains(back) && !back.closest('[inert]') ? back : spinBtn;
@@ -854,6 +941,8 @@ $('step2').addEventListener('click', () => {
 $('step4').addEventListener('click', e => openDialog(settingsDialog, e.currentTarget));
 
 wheelEmpty.addEventListener('click', () => {
+    // A finished draft: the wheel is the way back to the results.
+    if (draftStats().complete) { showSplash(true); return; }
     const target = getComputedStyle(quickAdd).display !== 'none' ? quickInput : nameInput;
     if (target === nameInput && sheetMode()) openPanel(playersPanel);
     else target.focus();
@@ -1038,27 +1127,56 @@ if (typeof ResizeObserver === 'function') {
 
 
 /* ══════════════════════════════════════
+   Storage
+══════════════════════════════════════ */
+let saveWarned = false;
+function saveRefused() {
+    if (saveWarned) return;
+    saveWarned = true;
+    showToast("This browser isn't saving your table — it will be gone if you reload.", null);
+}
+
+/* Another tab on the same table saved. Idle, this one takes that table, so
+   two tabs converge on the latest change instead of each overwriting the
+   other's work unseen. Mid-spin or mid-event it carries on: its own save
+   lands when the spin ends, and the other tab takes that one. */
+window.addEventListener('storage', e => {
+    if (e.key !== 'spinpage' && e.key !== null) return;
+    if (isSpinning || isBusy || drag.active) return;
+    loadState();
+    syncSettings();
+    sliceWeights = null;
+    if (names.length < 2 && autoSpin) setAutoSpin(false);
+    commit({ save: false });
+    showToast('Updated from another tab.', null, { quiet: true });
+});
+
+/* ══════════════════════════════════════
    Init
 ══════════════════════════════════════ */
+// The Settings controls, from state: at boot, and when another tab saves.
+function syncSettings() {
+    noisToggle.checked       = noisEnabled;
+    powerUpToggle.checked    = powerUpsEnabled;
+    panicToggle.checked      = panicEnabled;
+    popOffToggle.checked     = popOffEnabled;
+    windBackToggle.checked   = windBackEnabled;
+    goblinToggle.checked     = goblinEnabled;
+    soundToggle.checked      = soundOn;
+    riggedToggle.checked     = riggedEnabled;
+    if (document.activeElement !== riggedInput) riggedInput.value = riggedValue;
+    displaySlider.value      = displayDuration / 1000;
+    displayDuration          = parseFloat(displaySlider.value) * 1000;   // honor step snapping
+    displayValEl.textContent = displaySlider.value + 's';
+    displaySlider.setAttribute('aria-valuetext', displaySlider.value + ' seconds');
+    autoDisplayToggle.checked = autoDisplay;
+    displayManual.hidden      = autoDisplay;
+    showChaos();
+    applyCalm();
+}
 resizeFire(); resizeOverlay();
 loadState();
-noisToggle.checked       = noisEnabled;
-powerUpToggle.checked    = powerUpsEnabled;
-panicToggle.checked      = panicEnabled;
-popOffToggle.checked     = popOffEnabled;
-windBackToggle.checked   = windBackEnabled;
-goblinToggle.checked     = goblinEnabled;
-soundToggle.checked      = soundOn;
-riggedToggle.checked     = false;
-riggedInput.value        = riggedValue;
-displaySlider.value      = displayDuration / 1000;
-displayDuration          = parseFloat(displaySlider.value) * 1000;   // honor step snapping
-displayValEl.textContent = displaySlider.value + 's';
-displaySlider.setAttribute('aria-valuetext', displaySlider.value + ' seconds');
-autoDisplayToggle.checked = autoDisplay;
-displayManual.hidden      = autoDisplay;
-showChaos();
-applyCalm();
+syncSettings();
 buildBulbs();
 sizeWheelCanvas();
 syncViewport();
@@ -1070,6 +1188,11 @@ if (document.fonts && document.fonts.ready) {
     const repaint = () => { faceKey = ''; if (!isSpinning) redraw(); };
     document.fonts.ready.then(repaint);
     if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', repaint);
+}
+// Offline after the first visit (sw.js). Not from a file: there is nothing
+// to install there, and the page works from disk as it always has.
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
 // Dragged to a sharper screen at the same CSS size: the ResizeObserver
 // doesn't fire, so watch the pixel ratio itself.
