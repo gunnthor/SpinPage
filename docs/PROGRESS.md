@@ -1,15 +1,15 @@
 # SpinPage — Progress
 
 Branch: `quality/production-polish` (from `master` at `ab6ea30`), merged
-into `master` as `f60f33d` and deployed to www.ruglad.com on 2026-12-25.
-Follow-up CI fixes are on `ci/playwright-container`.
+into `master` as `f60f33d` (tag `v2.1`) and deployed to www.ruglad.com on
+2026-12-25. The CI fixes that followed are on `master` too.
 
 ## Current task
 
 All six milestones of `docs/IMPROVEMENT_ROADMAP.md` are implemented,
-tested and live. The CI workflow failed on its first GitHub run; the fix
-is green on `ci/playwright-container` and waits for the owner to merge it
-(see Next steps).
+tested and live, and CI passes on `master` (175 / 175 on GitHub). The
+CI workflow failed on its first GitHub run; how it was fixed is under
+Test results. Nothing is left that the targets need.
 
 ## Scores
 
@@ -133,8 +133,7 @@ Milestone 6 — quality gates
   screens at desktop and phone sizes), `tests/quality.test.js` (20 browser
   tests for everything above), 4 unit tests for rename and share links.
 - `.github/workflows/test.yml` runs every suite on push and pull request,
-  inside `mcr.microsoft.com/playwright:v1.56.1-noble` (on
-  `ci/playwright-container` until merged).
+  inside `mcr.microsoft.com/playwright:v1.56.1-noble`.
 - Pop-off bounds come from the visual viewport (tested with a stubbed
   pinch-zoom).
 
@@ -148,8 +147,6 @@ Milestone 6 — quality gates
   fresh browser, and the analytics script loaded and sent its pageview
   beacon under the policy, with the address already stripped of the names
   (the beacon was answered locally, so the check added no pageview).
-- `master`'s CI is red until `ci/playwright-container` is merged: the
-  workflow on `master` still uses `ubuntu-latest` (see Test results).
 - PANIC (8.9) and Rigged (8.9) stay just under 9 by decision, as the audit
   recorded: PANIC's horses and power-ups are OS emoji and look different on
   every platform (replacing them with drawn art is out of scope for this
@@ -183,10 +180,8 @@ Milestone 6 — quality gates
 
 ## Next steps
 
-1. Owner: merge `ci/playwright-container` into `master` (CI and test
-   changes only; the deployed files don't change, since `.github/` and
-   `tests/` are not deployed).
-2. Optional: tag the release `v2.1` on the merge commit, like `v1.0` and
-   `v2.0`.
-3. Optional follow-ups (not needed for the targets): drawn art for the
+1. Optional follow-ups (not needed for the targets): drawn art for the
    PANIC horses; a QR code in the share dialog for a room of phones.
+2. When playwright-core is bumped in `tests/package.json`, bump the image
+   tag in `.github/workflows/test.yml` with it (`lint.test.js` fails until
+   the two match).
