@@ -136,6 +136,14 @@ test('No One Is Safe plays on the wheel: no takeover, the drafted seats on the f
     }));
     assert.deepEqual(s, { phase: 'nois', inert: false, event: 'nois', seats: s.drafted, drafted: s.drafted,
                           takeover: false, spin: 'Wait', autoOff: 'false' }, vp);
+    // The wheel is turning over to show the seats: half a second of CSS that
+    // runs on real time, whatever the fake clock does. Edge-on, perspective
+    // stretches its box 3px past the bottom of l667; a slow CI machine got
+    // there before this check did. Look once it has landed face up.
+    await p.evaluate(() => Promise.race([
+      Promise.all(wheel.getAnimations().filter(a => a.animationName === 'wheelFlip').map(a => a.finished)),
+      new Promise(r => setTimeout(r, 2000)),
+    ]));
     for (const id of ['autoBtn', 'spinBtn', 'wheel', 'statNext', 'statLeftNum']) assert.equal(await reachable(p, id), true, `${vp}: ${id} in reach`);
     await done(p);
   }
