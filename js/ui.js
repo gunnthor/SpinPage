@@ -912,6 +912,10 @@ function closeDialog(dlg) {
 }
 document.querySelectorAll('dialog').forEach(dlg => {
     dlg.addEventListener('close', () => {
+        // The close event comes a task later. If the dialog was opened again
+        // in between (a second shared link, a quick double tap), it belongs
+        // to that opening now: leave its focus and return target alone.
+        if (dlg.open) return;
         const back = dialogReturn.get(dlg);
         dialogReturn.delete(dlg);
         const target = back && document.contains(back) && !back.closest('[inert]') ? back : spinBtn;

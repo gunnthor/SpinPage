@@ -116,7 +116,8 @@ $('incomingOpen').addEventListener('click', () => {
     if (got && !isSpinning && !isBusy) openShared(got);
 });
 $('incomingKeep').addEventListener('click', () => { incoming = null; closeDialog(incomingDialog); });
-incomingDialog.addEventListener('close', () => { incoming = null; });
+// Late for a dialog already reopened by another link: that link stays offered.
+incomingDialog.addEventListener('close', () => { if (!incomingDialog.open) incoming = null; });
 
 window.addEventListener('hashchange', takeSharedLink);
 takeSharedLink();

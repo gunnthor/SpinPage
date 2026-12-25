@@ -235,6 +235,24 @@ test('a shared link never replaces a table in progress without asking: Keep chan
   await done(p);
 });
 
+test('a dialog closed and opened again in one go keeps its new offer and its focus', async () => {
+  // A dialog's close event arrives a task later. Found on Linux, where a
+  // second link's hashchange beat it: the late event wiped the new offer.
+  const p = await open(browser, site.url, { state: DRAFT, clock: false });
+  await p.evaluate(() => {
+    offerShared({ names: ['Ann', 'Bo'], slots: 1 });
+    closeDialog(incomingDialog);
+    offerShared({ names: ['Zed', 'Yara'], slots: 2 });
+  });
+  await p.waitForTimeout(100);              // the late close event has come and gone
+  assert.equal(await p.evaluate(() => incomingDialog.open), true);
+  assert.equal(await p.evaluate(() => incomingDialog.contains(document.activeElement)), true, 'focus stays in the dialog');
+  await p.click('#incomingOpen');
+  assert.deepEqual(await p.evaluate(() => names.slice()), ['Zed', 'Yara']);
+  assert.equal(await p.evaluate(() => winnerSlots), 2);
+  await done(p);
+});
+
 test('a long shared list on a small phone: the names scroll, the two buttons stay in view', async () => {
   const long = Array.from({ length: 40 }, (_, i) => `${i} Bartholomew Featherstonehaugh`.slice(0, 30));
   const p = await open(browser, site.url, { viewport: 'm320', state: table(['Ada', 'Ben']), clock: false });
