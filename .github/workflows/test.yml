@@ -1,6 +1,12 @@
 # Runs every test suite (static lint, unit, accessibility and the browser
 # suites) on each push and pull request. The site has no build step and no
 # dependencies; only the tests install anything.
+#
+# The job runs inside Playwright's own Linux image, which ships the browser
+# and its system libraries. ubuntu-latest moves on without warning (26.04
+# broke `playwright-core install --with-deps` for 1.56.1); the image doesn't.
+# Its tag must match the playwright-core version in tests/package.json, so
+# bump the two together (tests/lint.test.js checks).
 name: tests
 
 on:
@@ -13,17 +19,14 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+      options: --ipc=host
     timeout-minutes: 20
     defaults:
       run:
         working-directory: tests
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: tests/package-lock.json
       - run: npm ci
-      - run: npx playwright-core install --with-deps chromium
       - run: npm test

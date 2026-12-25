@@ -118,3 +118,11 @@ test('nothing private or dev-only is deployed', () => {
   const ignored = read('.vercelignore').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   for (const p of ['tests/', 'docs/', '.claude/', '.github/']) assert.ok(ignored.includes(p), `.vercelignore keeps ${p} off the site`);
 });
+
+test('CI runs in the Playwright image that matches the installed playwright-core', () => {
+  const ci = read('.github/workflows/test.yml');
+  const image = ci.match(/image: mcr\.microsoft\.com\/playwright:v([\d.]+)-/);
+  assert.ok(image, 'the workflow names a Playwright image');
+  const pinned = JSON.parse(read('tests/package.json')).devDependencies['playwright-core'];
+  assert.equal(image[1], pinned, 'bump the image tag with playwright-core: its browser is the one the tests launch');
+});
