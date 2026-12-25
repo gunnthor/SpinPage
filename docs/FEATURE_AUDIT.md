@@ -533,6 +533,6 @@ after a pick; they brighten with the flash now.
   a phone viewport: first visit FCP/LCP 500 ms, repeat visit 160 ms,
   CLS 0 (median of 5; see PROGRESS).
 - *Testing.* 9 static checks, axe on 8 screens at two sizes, 20 browser
-  tests and 4 unit tests for this pass (174 in all), the suite under the real CSP, and
-  a CI workflow (run locally in Playwright's Linux image; on GitHub from
-  the first push).
+  tests and 4 unit tests for this pass (174 in all, 175 with the CI image
+  check), the suite under the real CSP, and a CI workflow, green on
+  GitHub in Playwright's Linux image.

@@ -57,7 +57,7 @@ Work happens on `quality/production-polish`. Nothing is pushed to `master`
 |---|---|---|---|
 | 6.1 | Static lint suite (syntax, id contract, ARIA references, JSON) | S | Done — `tests/lint.test.js` |
 | 6.2 | axe-core checks in the browser suite | S | Done — `tests/a11y.test.js`, 8 screens × 2 sizes |
-| 6.3 | GitHub Actions workflow running the tests | S | Added; runs on the first push (verified locally in the Playwright Linux image, see PROGRESS) |
+| 6.3 | GitHub Actions workflow running the tests | S | Added; runs in Playwright's Linux image, green on GitHub (175 / 175, see PROGRESS) |
 | 6.4 | Pop-off bounds from the visual viewport | S | Done |
 
 ## Out of scope for this pass (and why)

@@ -1,14 +1,15 @@
 # SpinPage — Progress
 
-Branch: `quality/production-polish` (from `master` at `ab6ea30`).
-Nothing from this branch is on the live site until the owner merges and
-pushes it: a push to `master` deploys www.ruglad.com within seconds.
+Branch: `quality/production-polish` (from `master` at `ab6ea30`), merged
+into `master` as `f60f33d` and deployed to www.ruglad.com on 2026-12-25.
+Follow-up CI fixes are on `ci/playwright-container`.
 
 ## Current task
 
 All six milestones of `docs/IMPROVEMENT_ROADMAP.md` are implemented,
-tested and committed on this branch. What is left needs the owner (see
-Next steps).
+tested and live. The CI workflow failed on its first GitHub run; the fix
+is green on `ci/playwright-container` and waits for the owner to merge it
+(see Next steps).
 
 ## Scores
 
@@ -42,7 +43,7 @@ new score are in its "After this pass" section.
 | Sharing a wheel | 4.3 | 9.1 | Done (new) |
 | Offline and install | 4.3 | 9.0 | Done (new) |
 | SEO and social sharing | 8.9 | 9.0 | Done |
-| Security and privacy | 8.2 | 9.0 | Done on the branch; live once deployed |
+| Security and privacy | 8.2 | 9.0 | Done; live headers checked |
 | Performance | 8.8 | 9.0 | Done |
 | Testing and code quality | 8.4 | 9.0 | Done |
 
@@ -59,6 +60,10 @@ new score are in its "After this pass" section.
 | After that fix | Linux, same image | 173 / 174: the slots gameplay test asserted the order the two losers go back on the wheel. The game ranks them by 7s held, and per-frame effects (confetti) share `Math.random` with the reels, so that order moves with frame timing. Pre-existing; seen in 1 Linux run of 3. The test now checks who is out, not their order. |
 | Final (`62a8437`) | Windows, local Chromium | 174 / 174 passing, 131 s |
 | Final (`62a8437`) | Linux, same image | 174 / 174 passing, 117 s |
+| First GitHub run, on `master` after the deploy (`f60f33d`) | GitHub Actions, `ubuntu-latest` | Failed before any test: `ubuntu-latest` is now 26.04, where playwright-core 1.56.1 can't install its browser. The job now runs in the Playwright image the suite was verified in; a lint test keeps its tag in step with playwright-core. |
+| Second GitHub run (`8729cef`) | GitHub Actions, Playwright image | 174 / 175: "l667: wheel in reach" in No One Is Safe. Pre-existing test race: the wheel's turn-over is half a second of CSS on real time, and edge-on its box reaches 3px past the bottom of a 375px-tall screen; the slower runner got to the check mid-turn. A 200 ms delay reproduces it locally, and the page from before this pass (`ab6ea30`) behaves the same. The check now waits for the turn to finish. |
+| CI fixes (`5092c51`) | Linux, same image, local | 175 / 175 passing |
+| CI fixes (`19c67db`) | GitHub Actions | 175 / 175 passing, about 5 minutes |
 
 Performance, same machine, phone viewport at 4x CPU throttle, local
 server (no compression), median of 5: first visit FCP 500 ms / LCP
@@ -127,14 +132,24 @@ Milestone 6 — quality gates
 - `tests/lint.test.js` (9 static checks), `tests/a11y.test.js` (axe on 8
   screens at desktop and phone sizes), `tests/quality.test.js` (20 browser
   tests for everything above), 4 unit tests for rename and share links.
-- `.github/workflows/test.yml` runs every suite on push and pull request.
+- `.github/workflows/test.yml` runs every suite on push and pull request,
+  inside `mcr.microsoft.com/playwright:v1.56.1-noble` (on
+  `ci/playwright-container` until merged).
 - Pop-off bounds come from the visual viewport (tested with a stubbed
   pinch-zoom).
 
 ## Outstanding issues
 
-- The security headers, offline support and everything else here are on
-  this branch only. The live site still sends no CSP until it is deployed.
+- Deployed 2026-12-25 and checked live: the Content-Security-Policy and the
+  other headers are sent, `sw.js` is served uncached, `tests/`, `docs/`
+  and `vercel.json` return 404, and a desktop and a phone browser on
+  www.ruglad.com showed no CSP violations or console errors. The service
+  worker took control, a spin worked, a share link opened the list in a
+  fresh browser, and the analytics script loaded and sent its pageview
+  beacon under the policy, with the address already stripped of the names
+  (the beacon was answered locally, so the check added no pageview).
+- `master`'s CI is red until `ci/playwright-container` is merged: the
+  workflow on `master` still uses `ubuntu-latest` (see Test results).
 - PANIC (8.9) and Rigged (8.9) stay just under 9 by decision, as the audit
   recorded: PANIC's horses and power-ups are OS emoji and look different on
   every platform (replacing them with drawn art is out of scope for this
@@ -142,12 +157,6 @@ Milestone 6 — quality gates
 - Two tabs changing the same table at the same moment, while one of them
   is spinning: the spinning tab's table wins and the other tab is told
   ("Updated from another tab"). Merging two edits is not attempted.
-- CI has not run on GitHub yet: it starts with the first push of this
-  branch. It was run locally in the same Linux image Playwright publishes
-  (see Test results). The workflow installs Chromium with
-  `npx playwright-core install --with-deps chromium` on `ubuntu-latest`;
-  the local check used Playwright's own image instead, so that install
-  step is the one part not exercised here.
 - PANIC's draws share `Math.random` with cosmetic per-frame effects, so a
   seeded test can't fix the exact order of a slots game. Fairness is
   unaffected (every draw is still random); only test determinism is.
@@ -174,10 +183,10 @@ Milestone 6 — quality gates
 
 ## Next steps
 
-1. Owner: review the branch (`git log master..quality/production-polish`).
-2. Owner: push the branch so CI runs on GitHub, then merge to `master` to
-   deploy. After deploying, check `curl -sI https://www.ruglad.com/` shows
-   the Content-Security-Policy, and open the site once to confirm no CSP
-   errors in the console with the real Vercel analytics script.
+1. Owner: merge `ci/playwright-container` into `master` (CI and test
+   changes only; the deployed files don't change, since `.github/` and
+   `tests/` are not deployed).
+2. Optional: tag the release `v2.1` on the merge commit, like `v1.0` and
+   `v2.0`.
 3. Optional follow-ups (not needed for the targets): drawn art for the
    PANIC horses; a QR code in the share dialog for a room of phones.

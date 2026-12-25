@@ -125,7 +125,7 @@ npm install            # playwright-core and axe-core; the site itself has no de
 npm test
 ```
 
-174 checks in ten suites:
+175 checks in ten suites:
 
 - `gameplay.test.js` — every mechanic, written against the original single-file page and still passing unchanged: selection odds, illegal spins, rigged, flicks, wind-back, gremlin, pop-off, power-ups, the PANIC wedge, race and slots, No One Is Safe, autospin, undo/restore/clear/reset, copy, persistence.
 - `stats.test.js` — the scoreboard against the game state through every kind of event and reload.
@@ -135,7 +135,7 @@ npm test
 - `unit.test.js` — the pure logic in Node, no browser: odds, history, renaming, share links, and a check that no two scripts declare the same global.
 - `quality.test.js` — what the 2.1 quality pass fixed and added: the phone results sheet, renaming, Undo after a removal, share links (and that analytics never sees the names), tabs that converge, a browser that won't save, the wake lock, the service worker offline and after a deploy, the security headers.
 - `a11y.test.js` — axe-core (WCAG 2.1 A/AA and best practice) on every screen and dialog, at desktop and phone sizes. Any violation fails.
-- `lint.test.js` — static checks, no browser: every script parses, every id a script asks for exists, every ARIA reference and file reference resolves, the JSON is valid, the CSP hash matches the inline script, and the service worker precaches everything the page needs.
+- `lint.test.js` — static checks, no browser: every script parses, every id a script asks for exists, every ARIA reference and file reference resolves, the JSON is valid, the CSP hash matches the inline script, the service worker precaches everything the page needs, and CI's Playwright image matches the installed playwright-core.
 - `balance.test.js` — thousands of whole drafts played through the game's own odds in Node: how long a draft runs at each Chaos level, and that the twists still turn up. `node tests/balance.test.js --table` prints the lot.
 
 The browser suites need a Chromium: they use one already downloaded by Playwright, or set `CHROME_PATH`, or run `npx playwright-core install chromium`. The test server sends the same headers as the live site (from `vercel.json`), so every browser test runs under the real Content-Security-Policy, and a violation fails it. `node tests/make-icons.js` re-renders the app icons after a change to `favicon.svg`.
