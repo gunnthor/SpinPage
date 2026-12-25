@@ -732,7 +732,8 @@ const splashList    = document.getElementById('splashList');
 document.getElementById('splashClose').addEventListener('click', () => closeDialog(splashOverlay));
 document.getElementById('splashCopy').addEventListener('click', e => copyDraft(e.currentTarget));
 
-function showSplash() {
+// now: asked for (a tap on the finished wheel), so no pause for a nameplate.
+function showSplash(now) {
     if (draftOrder.length === 0) return;
     endWinnerMoment();
     const slots = getWinnerSlots();
@@ -761,6 +762,7 @@ function showSplash() {
         item.append(rank, name, tag);
         splashList.appendChild(item);
     });
+    if (now) { openDialog(splashOverlay, spinBtn); return; }
     announce(`Draft complete. ${draftOrder.length} picks. Winner${slots > 1 ? 's' : ''}: ${draftOrder.slice(0, slots).map(p => p.name).join(', ')}.`);
 
     // a moment for the nameplate to clear first
@@ -1036,13 +1038,23 @@ function setAutoSpin(val) {
         b.textContent = autoSpin ? 'Stop autospin' : 'Autospin after this';
     });
     // A phone left on the table shouldn't lock itself halfway through a draft.
-    if (autoSpin && navigator.wakeLock && !wakeLock) {
-        navigator.wakeLock.request('screen').then(l => { wakeLock = l; l.addEventListener('release', () => { wakeLock = null; }); }).catch(() => {});
-    } else if (!autoSpin && wakeLock) {
-        wakeLock.release().catch(() => {}); wakeLock = null;
-    }
+    if (autoSpin) keepAwake();
+    else if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     commit({ save: false });
 }
+let wakeAsk = null;
+function keepAwake() {
+    if (!navigator.wakeLock || wakeLock || wakeAsk || document.visibilityState !== 'visible') return;
+    wakeAsk = navigator.wakeLock.request('screen').then(l => {
+        // Autospin may have been called off while the request was out.
+        if (!autoSpin) { l.release().catch(() => {}); return; }
+        wakeLock = l;
+        l.addEventListener('release', () => { if (wakeLock === l) wakeLock = null; });
+    }).catch(() => {}).finally(() => { wakeAsk = null; });
+}
+// The browser drops the lock whenever the page is hidden (another app, the
+// lock button); coming back to a running draft takes it again.
+document.addEventListener('visibilitychange', () => { if (autoSpin) keepAwake(); });
 
 // Autospin can be switched on at any moment. Idle, it spins now; mid-spin
 // or mid-event, it takes over from the next pick (every event's ending

@@ -41,8 +41,10 @@ async function spinIntoNois(p) {
 test('the page leaves window.history alone, so the analytics script runs clean', async () => {
   const p = await open(browser, site.url, { state: table(N12) });
   assert.equal(await p.evaluate(() => typeof history.pushState), 'function');
-  // what Vercel's insights script does first thing
-  await p.addScriptTag({ content: 'window.__pushed = typeof history.pushState.bind(history);' });
+  // what Vercel's insights script does first thing. Loaded from the site,
+  // as the real one is: the Content-Security-Policy refuses inline scripts.
+  await p.route('**/__probe.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.__pushed = typeof history.pushState.bind(history);' }));
+  await p.addScriptTag({ url: '/__probe.js' });
   assert.equal(await p.evaluate(() => window.__pushed), 'function');
   await done(p);
 });

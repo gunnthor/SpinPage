@@ -252,6 +252,61 @@ function splitNames(text) {
         .filter(Boolean);
 }
 
+/* A list as a link. The names ride in the URL fragment, which a browser
+   never sends to a server: `#names=Ada,Ben%20Jo,Cleo&slots=3`. Names can't
+   hold commas (a pasted list splits on them), so a comma is the separator
+   and everything else is percent-encoded. Pure, for the unit tests. */
+const SHARE_MAX = 500;
+function shareFragment(list, slots) {
+    let frag = 'names=' + list.slice(0, SHARE_MAX).map(encodeURIComponent).join(',');
+    if (slots > 1) frag += '&slots=' + normalizeWinnerSlots(slots);
+    return frag;
+}
+// A fragment (with or without its #) → { names, slots }, or null if it
+// isn't a shared list. Whatever is in it gets the same rules as typing:
+// trimmed, clipped, no duplicates.
+function parseShareFragment(hash) {
+    const body = String(hash || '').replace(/^#/, '');
+    if (!/(^|&)names=/.test(body)) return null;
+    let params;
+    try { params = new URLSearchParams(body); } catch (e) { return null; }
+    const seen = new Set(), list = [];
+    splitNames(params.get('names')).forEach(n => {
+        const k = n.toLowerCase();
+        if (!seen.has(k) && list.length < SHARE_MAX) { seen.add(k); list.push(n); }
+    });
+    if (!list.length) return null;
+    return { names: list, slots: params.has('slots') ? normalizeWinnerSlots(params.get('slots')) : 1 };
+}
+
+/* A player on the wheel gets a new name: a typo fixed, a nickname. They
+   keep their colour, and every event in the undo history that mentions
+   them is rewritten, so undoing a stolen seat or a PANIC game later can
+   never bring the old name back as a second player. Returns the new name,
+   or why it was refused: 'gone' (not on the wheel), 'empty', 'split' (a
+   comma or a semicolon, which a pasted list splits on), 'dupe', 'same'. */
+function renameName(oldName, typed) {
+    const i = names.indexOf(oldName);
+    if (i < 0) return { ok: false, why: 'gone' };
+    const parts = splitNames(typed);
+    if (!parts.length) return { ok: false, why: 'empty' };
+    if (parts.length > 1) return { ok: false, why: 'split' };
+    const name = parts[0];
+    if (name === oldName) return { ok: false, why: 'same' };
+    const was = oldName.toLowerCase(), now = name.toLowerCase();
+    if (now !== was && isNameInUse(name)) return { ok: false, why: 'dupe', name };
+    names[i] = name;
+    if (now !== was) nameColors[now] = colorOf(oldName);
+    const swap = n => (typeof n === 'string' && n.toLowerCase() === was ? name : n);
+    draftHistory.forEach(ev => {
+        if (ev.t === 'pick') ev.names = ev.names.map(swap);
+        else if (ev.t === 'steal') { ev.victim = swap(ev.victim); ev.stealer = swap(ev.stealer); }
+        else if (ev.t === 'panic') ev.out.forEach(o => { o.name = swap(o.name); });
+    });
+    lastPick = swap(lastPick);
+    return { ok: true, name };
+}
+
 /* ══════════════════════════════════════
    Undo
    ─────────────────────────────────────
@@ -597,7 +652,9 @@ function normalizeWinnerSlots(value) {
 ══════════════════════════════════════ */
 let renderQueued = false;
 function commit(opts) {
-    if (!opts || opts.save !== false) saveState();
+    // A browser that won't store anything (private mode, a full disk,
+    // storage switched off) is said once by the UI, not discovered on reload.
+    if ((!opts || opts.save !== false) && !saveState() && typeof saveRefused === 'function') saveRefused();
     if (renderQueued) return;
     renderQueued = true;
     queueMicrotask(() => { renderQueued = false; render(); });

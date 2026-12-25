@@ -1,0 +1,20 @@
+{
+  "name": "SpinPage — Spinning Wheel & Draft Order",
+  "short_name": "SpinPage",
+  "description": "A dramatic spinning wheel and random name picker that keeps spinning to build a full draft order.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0a10",
+  "theme_color": "#06060d",
+  "lang": "en",
+  "categories": ["entertainment", "games", "utilities"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

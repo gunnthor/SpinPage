@@ -970,11 +970,16 @@ function popBounds() {
     // stops short of every edge and tilting makes it worse.
     const halfW = (r.width  / 2) * DISC * popOff.sx;
     const halfH = (r.height / 2) * DISC * popOff.sy;
+    // The part of the page actually on screen: after a pinch-zoom (or with a
+    // phone keyboard up) that is the visual viewport, not the window.
+    const vv = window.visualViewport;
+    const vl = vv ? vv.offsetLeft : 0, vt = vv ? vv.offsetTop : 0;
+    const vw = vv ? vv.width : window.innerWidth, vh = vv ? vv.height : window.innerHeight;
     return {
         halfW, halfH,
-        left:  m + halfW - (r.left + r.width/2),
-        right: window.innerWidth  - m - halfW - (r.left + r.width/2),
-        floor: window.innerHeight - m - halfH - (r.top  + r.height/2)
+        left:  vl + m + halfW - (r.left + r.width/2),
+        right: vl + vw - m - halfW - (r.left + r.width/2),
+        floor: vt + vh - m - halfH - (r.top  + r.height/2)
     };
 }
 
