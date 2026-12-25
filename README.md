@@ -31,6 +31,9 @@ The **scoreboard** always shows the next pick, how many are left on the wheel, t
 - **Autospin** for hands-free draft generation. Auto can be switched on or off at any moment — mid-spin, mid-event, even from inside a PANIC game — and takes over from the next pick. The phone stays awake while it runs.
 - **Undo** reverses whatever happened last: a pick, a stolen seat or a whole PANIC game. **Restore all**, **Delete picks** and **Reset table** act at once and offer an Undo for ten seconds.
 - **Paste a list**: a column copied from a spreadsheet or a notes app becomes one player per line.
+- **Rename in place**: tap a name (or press F2) to fix a typo. The player keeps their colour, and the undo history follows the new name. Removing a name offers Undo for ten seconds, like every other destructive button.
+- **Share a list by link**: *Share list* makes a link that opens the same names and winner slots on a fresh wheel anywhere. The names ride in the part of the link after `#`, which a browser never sends to a server, and the page removes them from the address bar before analytics loads. A link never replaces a table in progress without asking, and opening one can be undone. On phones the results can go straight to the system share sheet.
+- **Works offline, installs like an app**: after one visit the page loads without a connection, and it can be added to a home screen. Online it always fetches the latest version first.
 - **Chaos**: one slider in Settings, from Tame through Normal to Mayhem, sets how often every twist below turns up. At any level the odds lean away from repeats: a twist that has just happened gets rarer for a while (the more often, the rarer), the PANIC wedge visibly shrinks each time it hits (further the more seats it cost), and once a draft has taken more spins than it has names, the twists that undo picks ease off. Nothing is forced and nothing switches off; the odds only lean. A draft back to nobody seated starts with a clean slate. At Normal a twenty-name draft takes about 30 spins and almost never more than 45, where it used to average 58 and could run past 300.
 - **Wind-back**: the wheel runs an ordinary spin, creeps to a stop on a slice — and then gets dragged backwards, held, and thrown forward again onto the real winner.
 - **The Gremlin**: as the wheel crawls through its last degree, something climbs onto the rim, creeps it round by hand, fakes the stop, looks innocently away — and grabs it again. A slow burn from ten seconds to a minute and a half; rare at a full table, up to about one spin in four with three names left. Until he has turned up once on a device he is a little likelier (10% of spins at a full table, 40% near the end, against 5% and 30% after), so a new table gets to meet him.
@@ -45,7 +48,7 @@ The **scoreboard** always shows the next pick, how many are left on the wheel, t
 - **Sound**: all synthesized, nothing downloaded: peg clicks that get their body back (and a flapper bounce) as the wheel slows, a reveal as the name comes up (the wheel locking, a swoosh with the nameplate, then a ta-DAA for a winner or a lighter ding-ding for a later pick), a marimba-and-brass fanfare with a coin shower when a PANIC game is decided, a bugle call, hoofbeats and a bell for every safe finisher in the race, lever, reel whirr, clunks, 7 dings, a drum roll, the sad trombone and a jackpot at the slots, a sound for each power-up, a buzzer on an illegal spin, and a pop for every name added. The mute is remembered.
 - **Calm effects**: follows your system's reduce-motion setting (or the switch in Settings) — no confetti, fire, shaking or flashing, a three-second spin to the same result, and the PANIC games at double speed.
 - **Accessible**: every result is announced to screen readers, everything works from the keyboard (Space spins), dialogs and sheets manage focus, and phone targets are at least 44px.
-- **Local persistence** through `localStorage`, so your table survives refreshes — including in the middle of an event.
+- **Local persistence** through `localStorage`, so your table survives refreshes — including in the middle of an event. Two tabs on the same table keep each other up to date, and a browser that refuses to save (some private modes) says so once instead of losing the table on reload.
 - **Zero runtime dependencies.**
 
 ## Quick Start
@@ -88,10 +91,16 @@ SpinPage/
 │   ├── wheel.js          #   rendering, spin flow, grab-to-spin, pop-off, strobe
 │   ├── events.js         #   illegal spins, No One Is Safe, PANIC race, gremlin, the winner's moment, autospin
 │   ├── slots.js          #   PANIC's other game: the slot machines
-│   └── ui.js             #   render(), panels, sheets, dialogs, keyboard, settings, boot
+│   ├── ui.js             #   render(), panels, sheets, dialogs, keyboard, settings, boot
+│   └── share.js          #   share a list by link, open a shared link, the system share sheet
 ├── fonts/                # Cinzel and Oswald (SIL Open Font License), latin + latin-ext
-├── tests/                # node:test + playwright-core (dev only)
-├── docs/                 # Design notes (not deployed)
+├── icons/                # App icons, rendered from favicon.svg by tests/make-icons.js
+├── sw.js                 # Service worker: network first, cached copy offline
+├── manifest.webmanifest  # Name, colours and icons for "add to home screen"
+├── vercel.json           # Response headers: Content-Security-Policy and friends, caching
+├── tests/                # node:test + playwright-core + axe-core (dev only)
+├── docs/                 # Design notes, the feature audit and the roadmap (not deployed)
+├── .github/workflows/    # CI: every test suite on each push and pull request
 ├── favicon.svg, apple-touch-icon.png, og-image.png, robots.txt, sitemap.xml
 └── README.md
 ```
@@ -103,7 +112,8 @@ The scripts are ordinary `<script>` tags rather than modules so the page still o
 - **Rendering:** HTML5 Canvas at device resolution; the wheel face is cached and rotated, under a fixed lighting layer
 - **Sound:** Web Audio API
 - **State:** `localStorage` (`spinpage`), save format v2 — additive, so an older build can still read it
-- **Hosting:** static files (`.vercelignore` keeps `tests/` and `docs/` off the site)
+- **Hosting:** static files on Vercel (`.vercelignore` keeps `tests/`, `docs/` and `.github/` off the site). `vercel.json` sets a strict Content-Security-Policy (scripts from the site only, plus the one-line analytics bootstrap by hash), `nosniff`, a referrer policy and a permissions policy, and caches the fonts for a year
+- **Offline:** `sw.js` answers from the network whenever it can and keeps a copy of the shell for when it can't; it never touches analytics
 - **Build step:** none
 - **Runtime dependencies:** none
 
@@ -111,24 +121,28 @@ The scripts are ordinary `<script>` tags rather than modules so the page still o
 
 ```bash
 cd tests
-npm install            # playwright-core only; the site itself has no dependencies
+npm install            # playwright-core and axe-core; the site itself has no dependencies
 npm test
 ```
 
-135 checks in seven suites:
+174 checks in ten suites:
 
 - `gameplay.test.js` — every mechanic, written against the original single-file page and still passing unchanged: selection odds, illegal spins, rigged, flicks, wind-back, gremlin, pop-off, power-ups, the PANIC wedge, race and slots, No One Is Safe, autospin, undo/restore/clear/reset, copy, persistence.
 - `stats.test.js` — the scoreboard against the game state through every kind of event and reload.
 - `layout.test.js` — no scroll and nothing off screen at 14 viewports from 320x568 to 1920x1080 and phone landscape; touch targets, keyboard, dialogs, announcements, calm effects.
 - `labels.test.js` — the names on the wheel, read back from what is drawn: every slice named, long names shortened by the rule in `wheel.js`, no two slices saying the same thing.
 - `review.test.js` — what the final review found, pinned down: the result agrees with the draw, no save loses a player, the live numbers stay whole at every width.
-- `unit.test.js` — the pure logic in Node, no browser, and a check that no two scripts declare the same global.
+- `unit.test.js` — the pure logic in Node, no browser: odds, history, renaming, share links, and a check that no two scripts declare the same global.
+- `quality.test.js` — what the 2.1 quality pass fixed and added: the phone results sheet, renaming, Undo after a removal, share links (and that analytics never sees the names), tabs that converge, a browser that won't save, the wake lock, the service worker offline and after a deploy, the security headers.
+- `a11y.test.js` — axe-core (WCAG 2.1 A/AA and best practice) on every screen and dialog, at desktop and phone sizes. Any violation fails.
+- `lint.test.js` — static checks, no browser: every script parses, every id a script asks for exists, every ARIA reference and file reference resolves, the JSON is valid, the CSP hash matches the inline script, and the service worker precaches everything the page needs.
 - `balance.test.js` — thousands of whole drafts played through the game's own odds in Node: how long a draft runs at each Chaos level, and that the twists still turn up. `node tests/balance.test.js --table` prints the lot.
 
-The browser suites need a Chromium: they use one already downloaded by Playwright, or set `CHROME_PATH`, or run `npx playwright-core install chromium`.
+The browser suites need a Chromium: they use one already downloaded by Playwright, or set `CHROME_PATH`, or run `npx playwright-core install chromium`. The test server sends the same headers as the live site (from `vercel.json`), so every browser test runs under the real Content-Security-Policy, and a violation fails it. `node tests/make-icons.js` re-renders the app icons after a change to `favicon.svg`.
 
 ## Versions
 
+- **2.1** (December 2026): the quality pass. Rename a player in place, Undo after removing one, share a list by link, the system share sheet for results, offline and add-to-home-screen, tabs that keep each other up to date, security headers, and fixes for the phone results sheet, the wake lock and every accessibility failure axe found. The audit, the roadmap and the log are in [docs/FEATURE_AUDIT.md](docs/FEATURE_AUDIT.md), [docs/IMPROVEMENT_ROADMAP.md](docs/IMPROVEMENT_ROADMAP.md) and [docs/PROGRESS.md](docs/PROGRESS.md).
 - **2.0** (October 2026), tag `v2.0`: the one-screen redesign. The wheel, the controls, the scoreboard and the draft board all fit on one screen with no scrolling, on desktop and on phones. It also brings a new wheel and winner moment, No One Is Safe played on the main wheel, Auto that works at any moment, accessibility and performance work, and the test suite. The full write-up is in [docs/redesign-plan.md](docs/redesign-plan.md).
 - **1.0**, tag `v1.0`: the original single-file page. To look at it, run `git checkout v1.0` (and `git checkout master` to come back), or browse the `v1.0` tag on GitHub.
 
@@ -136,8 +150,7 @@ The browser suites need a Chromium: they use one already downloaded by Playwrigh
 
 See [TODO.md](TODO.md) for the running backlog (including the proposed multiplayer "host a room" feature).
 
-- Import/export name lists.
-- Shareable saved wheels.
+- Import/export name lists (a share link covers sending one).
 - Custom color themes.
 - Optional seeded randomness for repeatable draws.
 - Screenshot/export for final draft orders.

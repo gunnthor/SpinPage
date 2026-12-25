@@ -438,4 +438,101 @@ screens; a GitHub Actions workflow that runs the tests.
 
 ## After this pass
 
-Filled in as each item lands; see `docs/PROGRESS.md` for the running log.
+Rescored on `quality/production-polish` with the same method. Only the
+categories that moved are listed; every other category keeps its baseline
+value. Each claim below is backed by a test named in brackets (`q:` is
+`tests/quality.test.js`, `u:` unit, `a11y:` the axe suite, `lint:` the
+static suite).
+
+| Feature | F | UX | VD | P | M | C | S | A | FC | Before | After |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Players | 9.5 | 9 | 9 | 9 | 9 | 9 | 9.5 | 9 | 9 | 8.3 | **9.1** |
+| Wheel rendering | 9.5 | 9 | 9 | 9 | 9 | 8.5 | 10 | 8.5 | 9 | 9.0 | **9.1** |
+| Grab-to-spin, pop-off, strobe | 9.5 | 8.5 | 9 | 8.5 | 9.5 | 8.5 | 10 | 9 | 9 | 8.7 | **9.0** |
+| Winner moment | 9.5 | 9 | 9 | 9 | 9 | 8.5 | 10 | 9 | 9 | 8.6 | **9.1** |
+| Draft board | 9.5 | 9 | 8.5 | 9 | 9 | 8.5 | 10 | 9 | 8.5 | 8.5 | **9.0** |
+| Scoreboard and status line | 9.5 | 9 | 9 | 9 | 9 | 9 | 10 | 9 | 9 | 8.5 | **9.2** |
+| Autospin | 9.5 | 9 | 9 | 9 | 9.5 | 9 | 10 | 9 | 9 | 8.9 | **9.2** |
+| Undo and recovery | 9 | 9 | 8.5 | 9 | 9 | 9 | 10 | 9 | 9 | 8.7 | **9.0** |
+| Draft complete splash | 9.5 | 9 | 9 | 9 | 9.5 | 8.5 | 10 | 9 | 9 | 8.0 | **9.2** |
+| Settings dialog | 9.5 | 8.5 | 8.5 | 10 | 9 | 9 | 10 | 9.5 | 8 | 9.0 | **9.1** |
+| About, help and FAQ | 9.5 | 9 | 8.5 | 9 | 8.5 | 9 | 10 | 9 | 9 | 8.5 | **9.0** |
+| Persistence | 9 | 9 | 9 | 9 | 9 | 9 | 9 | 9 | 9 | 8.3 | **9.0** |
+| Responsive layout and navigation | 9 | 9 | 9 | 9 | 9 | 8.5 | 10 | 9 | 9 | 8.7 | **9.0** |
+| Sharing a wheel | 9.5 | 9 | 9 | 9 | 9 | 9 | 9 | 9 | 8.5 | 4.3 | **9.1** |
+| Offline and install | 9 | 9 | 9 | 9 | 9 | 9 | 9 | 9 | 8.5 | 4.3 | **9.0** |
+| SEO and social sharing | 9 | 9 | 8.5 | 9 | 9 | 9 | 10 | 9 | 9 | 8.9 | **9.0** |
+| Security and privacy (platform) | 9 | 9 | 9 | 9 | 9 | 9 | 9 | 9 | 9 | 8.2 | **9.0** |
+| Performance (platform) | 9 | 9 | 9 | 9 | 9 | 8.5 | 9 | 9 | 9 | 8.8 | **9.0** |
+| Testing and code quality | 9.5 | 9 | 8 | 9 | 9 | 9 | 9 | 9.5 | 9.5 | 8.4 | **9.0** |
+
+Scores are rounded to one decimal, as in the baseline. Four of the 9.0s
+are 8.95–8.98 before rounding: Undo and recovery (8.975), Offline and
+install (8.975), SEO (8.975) and Performance (8.95). Each meets every
+acceptance criterion set for it above; what keeps them off a clean 9 is
+named in their categories (the toast's plain styling, no in-app install
+prompt, HowTo/FAQ markup Google no longer shows, a codebase that is still
+one global scope).
+
+Unchanged and already at 9 or above: Spin and fairness 9.1, Wind-back and
+the Gremlin 9.1, No One Is Safe 9.1, Power-ups 9.1, Chaos 9.1, Sound 9.0,
+Calm effects 9.2. Unchanged below 9 by decision: PANIC 8.9 (OS emoji art,
+out of scope) and Rigged 8.9 (session-only by design).
+
+**Bugs.** B1–B12 are all fixed: B1 [q: results sheet spans a phone],
+B2/B3 [q: losing pick on the plate], B4 [q: wake lock], B5 [q: two tabs],
+B6 [q: browser that will not save], B7–B9 [a11y: all screens, both sizes],
+B10 (CSS fallback, checked by reading: no browser in the suite lacks `cq`
+units), B11 (the FAQ's offline claim is now true [q: service worker
+offline]), B12 (Settings says 2.1). The axe suite found one more, fixed:
+the scoreboard's small grey labels fell to 3.9:1 during the gold flash
+after a pick; they brighten with the flash now.
+
+**Why the new scores.**
+
+- *Players.* A typo is fixed in place (tap or F2) and the player keeps
+  their colour; removing offers Undo. Rename rewrites every history entry
+  so undoing a steal or a PANIC after a rename brings back the new name,
+  once [u: rename keeps the colour…; q: rename ×3; q: removing a name].
+  The list is still one Tab stop, now two columns of roving focus.
+- *Grab-to-spin.* Pop-off bounds come from the visual viewport [q: wheel
+  ripped off its hub]. Accessibility rises to 9 on reflection: dragging
+  has single-pointer and keyboard alternatives (tap, SPIN, Space), which
+  is what WCAG 2.5.7 asks.
+- *Winner moment, Draft board.* The plate, the board and the dock agree
+  [q: losing pick on the plate]; the board is a focusable, named region.
+- *Scoreboard.* Voice control can now say what it sees ("click Left");
+  the phone "Next" label is read again; contrast holds during the flash.
+- *Autospin.* The phone stays awake after an app switch [q: wake lock].
+- *Splash.* Full width at every phone size and pick count; the finished
+  wheel reopens it; Share where the system sheet exists.
+- *Persistence.* Tabs converge; a refused save is said. Kept at 9, not
+  higher: two tabs changing the table at the same moment while one spins
+  resolve to the last change (the other tab is told), with no merge.
+- *Sharing.* Every acceptance criterion above holds: Unicode, emoji,
+  symbols and 30-character names round-trip [u: a shared list survives…];
+  500-name cap, duplicates and bad escapes handled [u: held to the
+  rules…]; asks before replacing a table, Keep changes nothing, Open can
+  be undone [q: never replaces a table…]; the analytics script never sees
+  the names, and a reload doesn't reopen it [q: Share list makes a link…].
+  Feature completeness 8.5: no QR code for a room of phones.
+- *Offline.* An offline reload after one visit opens the saved table with
+  its fonts [q: service worker offline]; a changed deploy is served fresh
+  on the next load [q: never serves an old file]; installable (manifest
+  with 192/512/maskable icons [lint]). Feature completeness 8.5: install is
+  left to the browser's own menu, with no in-app prompt.
+- *Security.* `vercel.json` sends a strict CSP, nosniff, a referrer policy,
+  a permissions policy and COOP; every browser test runs under them and
+  would fail on a violation [q: security headers; lint: CSP hash]. One
+  deliberate change from the plan above: no `frame-ancestors`, because
+  embedding the wheel in another page is a real use and there is nothing
+  to clickjack. The score holds for the branch; the live site gets it when
+  deployed.
+- *Performance.* Fonts are cached for a year (`immutable`), icons for a
+  week; the service worker registers after `load`. Measured at 4x CPU on
+  a phone viewport: first visit FCP/LCP 500 ms, repeat visit 160 ms,
+  CLS 0 (median of 5; see PROGRESS).
+- *Testing.* 9 static checks, axe on 8 screens at two sizes, 20 browser
+  tests and 4 unit tests for this pass (174 in all), the suite under the real CSP, and
+  a CI workflow (run locally in Playwright's Linux image; on GitHub from
+  the first push).
