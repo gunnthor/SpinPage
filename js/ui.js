@@ -1068,7 +1068,7 @@ chaosSlider.addEventListener('input', () => {
 
 function setSound(on) {
     soundOn = on;
-    if (on) ensureAudio();
+    if (on) ensureAudio(); else hushAudio();
 }
 soundBtn.addEventListener('click', () => {
     setSound(!soundOn);

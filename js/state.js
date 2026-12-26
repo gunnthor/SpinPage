@@ -14,7 +14,6 @@ let autoSpin        = false;
 let displayDuration = 2800;
 let autoDisplay     = true;     // auto-scale winner display by table size
 let winnerSlots     = 1;        // what the user asked for; clamped to the table only when shown
-let lastTickSection     = -1;
 let windBackEnabled     = true;
 let goblinEnabled       = true;   // rare: something climbs on and creeps the wheel round by hand
 let goblinSeen          = false;  // he has turned up on this device: his first-sighting odds are spent

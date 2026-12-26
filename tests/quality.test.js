@@ -385,3 +385,37 @@ test('every response carries the security headers, and the page runs under them 
   await p.evaluate(() => openDialog(settingsDialog));
   await done(p);
 });
+
+/* ── Sound ───────────────────────────────────────────────────── */
+
+test('every sound is audible, never clips, and leaves the draw\'s random numbers alone', async () => {
+  const p = await open(browser, site.url, { state: table(N12), clock: false });
+  const src = fs.readFileSync(path.join(ROOT, 'js/audio.js'), 'utf8');
+  const all = [...src.matchAll(/^function (play\w+)/gm)].map(m => m[1]);
+  assert.ok(all.length > 25, 'sounds found: ' + all.length);
+  const results = await p.evaluate(async all => {
+    const args = {
+      playPegs: [0, 0.5, 0, 16, pegRing(5)], playTick: [true, 0.01, 0], playLaunch: [1], playGoblinShove: ['release'],
+      playFanfare: [2600], playReveal: [2600, true], playHoofbeat: [1], playFinishBell: [1], playPowerUpSound: ['hotseat'],
+      playAddPop: [3], playReelStop: [0], playSevenHold: [2], playSlotTease: [1], playJackpot: [1],
+    };
+    let drawn = 0;
+    const real = Math.random, out = [];
+    Math.random = () => { drawn++; return real(); };
+    for (const name of all) {
+      audioCtx = new OfflineAudioContext(2, 44100 * 3, 44100);
+      desk = null; noiseBuffer = null; rush = null; pegSync = null;
+      for (const k in baked) delete baked[k];
+      window[name](...(args[name] || []));
+      const buf = await audioCtx.startRendering();
+      let peak = 0;
+      for (let ch = 0; ch < 2; ch++) for (const v of buf.getChannelData(ch)) peak = Number.isFinite(v) ? Math.max(peak, Math.abs(v)) : NaN;
+      out.push([name, peak]);
+    }
+    Math.random = real; audioCtx = null;
+    return { out, drawn };
+  }, all).catch(e => { throw new Error('rendering failed: ' + e.message); });
+  for (const [name, peak] of results.out) assert.ok(peak > 0.02 && peak < 0.97, `${name} peaks at ${peak}`);
+  assert.equal(results.drawn, 0, 'Math.random calls');
+  await done(p);
+});

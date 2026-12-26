@@ -440,3 +440,18 @@ test('a shared link is held to the rules a typed list is: trimmed, clipped, no d
     else assert.equal(got, null, `${bad} is not a shared list`);
   }
 });
+
+test('pegsCrossed finds every peg between two angles, in order, both ways', () => {
+  const run = load();
+  const near = (got, want) => {
+    assert.deepEqual(got.map(p => p.k), want.map(w => w[0]));
+    got.forEach((p, i) => assert.ok(Math.abs(p.u - want[i][1]) < 1e-9, `u ${p.u}`));
+  };
+  near(run('pegsCrossed(0.5, 3.5, 1)'), [[1, 1 / 6], [2, 0.5], [3, 5 / 6]]);
+  near(run('pegsCrossed(3.5, 0.5, 1)'), [[3, 1 / 6], [2, 0.5], [1, 5 / 6]]);
+  near(run('pegsCrossed(-0.5, 0.5, 1)'), [[0, 0.5]]);
+  assert.deepEqual(run('pegsCrossed(1.2, 1.8, 1)'), []);
+  // Chopping a turn into frames neither drops nor repeats a peg.
+  assert.equal(run('(() => { let n = 0; for (let i = 0; i < 997; i++) n += pegsCrossed(i * 0.013, (i + 1) * 0.013, 0.21).length; return n; })()'),
+    Math.floor(997 * 0.013 / 0.21));
+});

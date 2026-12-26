@@ -28,6 +28,15 @@ function pegRing(segments) {
 }
 function isAccentPeg(idx, per) { return ((idx % per) + per) % per === 0; }
 
+// Every peg passed on the way from rot0 to rot1, in order: k is which peg,
+// u is how far along the way (0..1) it was.
+function pegsCrossed(rot0, rot1, arc) {
+    const lo = Math.floor(Math.min(rot0, rot1) / arc), hi = Math.floor(Math.max(rot0, rot1) / arc);
+    const out = [];
+    for (let k = lo + 1; k <= hi; k++) out.push({ k, u: (k * arc - rot0) / (rot1 - rot0) });
+    return rot1 < rot0 ? out.reverse() : out;
+}
+
 /* ══════════════════════════════════════
    Wind-back easing
    ─────────────────────────────────────

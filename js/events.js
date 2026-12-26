@@ -146,10 +146,10 @@ function spinSeats(candidates, replacementPick, onDone) {
     const startRot   = rotation, endRot = rotation+totalRot;
     const startTime  = performance.now();
     const ring       = pegRing(candidates.length);
-    let lastTick     = Math.floor(rotation/ring.arc);
     let prevT        = startTime, prevRot = rotation;
 
     seatWheel.spinning = true;
+    playLaunch(0.45);
     readoutAt = -1;                     // the readout names seats now, not wheel slots
     commit({ save: false });
 
@@ -160,15 +160,8 @@ function spinSeats(candidates, replacementPick, onDone) {
         chaseBulbs();
         showUnderPointer(seatWheel.seg);
 
-        setTickSpeed((rotation - prevRot) / Math.max(now - prevT, 1));
+        playPegs(prevRot, rotation, prevT, now, ring);
         prevT = now; prevRot = rotation;
-
-        const sIdx = Math.floor(rotation/ring.arc);
-        if (sIdx!==lastTick) {
-            const crossed = Math.min(Math.abs(sIdx-lastTick),2);
-            for(let i=0;i<crossed;i++) playTick(i === 0 && isAccentPeg(sIdx, ring.per));
-            lastTick=sIdx;
-        }
 
         if (t<1) { requestAnimationFrame(frame); return; }
         rotation = endRot;
@@ -957,7 +950,7 @@ function onSpinEnd(winnerIdx) {
     flashBulbs(c);
     announce(autoSpin ? `Pick ${pickNo}: ${name}.`
                       : `Pick ${pickNo}: ${name}.${inSlots ? ' Winner.' : ''} ${names.length - 1} left on the wheel.`, 'spin');
-    playReveal(showMs, inSlots);
+    playReveal(showMs, inSlots, pickNo);
     launchConfetti(c);
     commit({ save: false });
 

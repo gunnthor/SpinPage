@@ -637,8 +637,6 @@ function startSpin(spinWeights, launch) {
     // Tick cadence uses an even arc — a believable peg click rate that's
     // independent of the (possibly uneven) slice geometry.
     const ring    = pegRing(seg.labels.length);
-    const tickArc = ring.arc;
-    lastTickSection = Math.floor(rotation/tickArc);
     let tickPrevTime = startTime, tickPrevRot = rotation;
 
     let wbFired = false, gobBeat = 0;
@@ -650,6 +648,7 @@ function startSpin(spinWeights, launch) {
     const strobeRun = manual && manual.popOff && manual.stunt === 'strobe'
         ? planStrobe(totalRot, duration, ease, dir) : null;
     if (manual && manual.popOff && !strobeRun) startPopOff(duration, { stunt: manual.stunt, dir });
+    playLaunch(manual ? manual.power : 0.45);
     commit({ save: false });
 
     function frame(now) {
@@ -665,17 +664,8 @@ function startSpin(spinWeights, launch) {
         chaseBulbs();
         showUnderPointer(seg);
 
-        // Peg clicks — brighter and tighter the faster the wheel is going
-        const frameMs = Math.max(now - tickPrevTime, 1);
-        setTickSpeed((rotation - tickPrevRot) / frameMs);
+        playPegs(tickPrevRot, rotation, tickPrevTime, now, ring);
         tickPrevTime = now; tickPrevRot = rotation;
-
-        const sectionIdx = Math.floor(rotation/tickArc);
-        if (sectionIdx !== lastTickSection) {
-            const crossed = Math.min(Math.abs(sectionIdx-lastTickSection), 2);
-            for (let i=0;i<crossed;i++) playTick(i === 0 && isAccentPeg(sectionIdx, ring.per));
-            lastTickSection = sectionIdx;
-        }
 
         // WIND-BACK — one beat: the shove that sends it the other way
         if (windBack && !wbFired && t >= WB.hold) {
@@ -793,17 +783,6 @@ function pointerAngle(e) {
     return Math.atan2(e.clientY - (r.top + r.height/2), e.clientX - (r.left + r.width/2));
 }
 
-// Peg clicks while you drag, capped so a frantic sweep doesn't machine-gun.
-function dragTicks() {
-    const ring = pegRing(segCount());
-    const idx  = Math.floor(rotation / ring.arc);
-    if (idx !== lastTickSection) {
-        const crossed = Math.min(Math.abs(idx - lastTickSection), 2);
-        for (let i = 0; i < crossed; i++) playTick(i === 0 && isAccentPeg(idx, ring.per));
-        lastTickSection = idx;
-    }
-}
-
 // Only the drawn disc is grabbable: the canvas corners are empty space.
 function onDisc(e) {
     const r = canvas.getBoundingClientRect();
@@ -830,7 +809,6 @@ canvas.addEventListener('pointerdown', e => {
     drag.last    = pointerAngle(e);
     drag.moved   = 0;
     drag.samples = [{ t: performance.now(), a: rotation }];
-    lastTickSection = Math.floor(rotation / pegRing(segCount()).arc);
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
     wheelWrap.classList.add('grabbing');
 });
@@ -846,11 +824,10 @@ canvas.addEventListener('pointermove', e => {
     rotation   += d;
     const now  = performance.now();
     const prev = drag.samples[drag.samples.length - 1];
-    setTickSpeed(d / Math.max(now - prev.t, 1));
+    playPegs(prev.a, rotation, prev.t, now, pegRing(segCount()));
     drag.samples.push({ t: now, a: rotation });
     if (drag.samples.length > 12) drag.samples.shift();
     redraw();
-    dragTicks();
 });
 
 function releaseDrag(e) {
